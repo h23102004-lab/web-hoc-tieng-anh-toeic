@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
   schedule:
     # Nightly at 00:00 Asia/Saigon (17:00 UTC)
     - cron: "0 17 * * *"
