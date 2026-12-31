@@ -317,7 +317,7 @@ function VoiceRepeatSelect({
         aria-label={`${label}: chọn số lần lặp`}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className={`min-h-8 cursor-pointer rounded-full px-1.5 font-bold ${
+        className={`min-h-10 cursor-pointer rounded-full px-2 font-bold ${
           value !== 1
             ? "bg-[var(--surface)] text-[var(--accent-strong)]"
             : "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
@@ -626,7 +626,7 @@ function TopicLevelFilter({
   totalLabel: string;
 }) {
   return (
-    <div className="grid gap-2.5">
+    <div className="grid min-w-0 gap-2.5">
       <div className="flex flex-wrap gap-1.5" aria-label="Lọc theo cấp độ">
         <Chip active={level === "Tất cả"} onClick={() => onLevel("Tất cả")}>
           Tất cả cấp · {totalLabel}
@@ -637,13 +637,13 @@ function TopicLevelFilter({
           </Chip>
         ))}
       </div>
-      <label className="flex items-center gap-2 text-sm font-medium">
+      <label className="flex min-w-0 items-center gap-2 text-sm font-medium">
         <span className="shrink-0 text-[var(--dim)]">Chủ đề</span>
         <select
           aria-label="Lọc theo chủ đề công sở"
           value={topic}
           onChange={(e) => onTopic(e.target.value)}
-          className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
+          className="min-h-11 min-w-0 w-full flex-1 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
         >
           <option value="Tất cả">Tất cả chủ đề · {totalLabel}</option>
           {TOEIC_TOPICS.filter((t) => (topicCounts.get(t) ?? 0) > 0).map((t) => (
@@ -1291,7 +1291,7 @@ function HomeView({ go, state, showToast }: ViewProps) {
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{step.title} · {step.minutes} phút</span>
                 <details className="group mt-0.5">
-                  <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--accent)]">Vì sao học bước này <ChevronRight size={14} className="transition group-open:rotate-90" /></summary>
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--accent)]">Vì sao học bước này <ChevronRight size={14} className="transition group-open:rotate-90" /></summary>
                   <span className="block text-sm leading-relaxed text-[var(--dim)]">{step.why}</span>
                 </details>
               </span>
@@ -1849,60 +1849,67 @@ function FoundationView(props: ViewProps) {
         <>
           <Card>
             <h2 className="mb-1 text-lg font-bold">Bảng âm IPA quan trọng</h2>
-            <p className="mb-4 text-sm leading-relaxed text-[var(--dim)]">
-              Bấm loa ở mỗi âm để nghe chậm rõ cả 3 từ ví dụ, hoặc bấm từng từ để nghe riêng.
-              Hai cặp hay nhầm nhất: /iː/–/ɪ/ (sheep–ship) và /θ/–/ð/ (think–this).
+            <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">
+              Bấm loa ở mỗi âm để nghe chậm 3 từ ví dụ, hoặc bấm từng từ. Cặp hay nhầm: /iː/–/ɪ/ và /θ/–/ð/.
             </p>
-            {(["Nguyên âm", "Phụ âm"] as const).map((kind) => (
-              <div key={kind} className="mb-5 last:mb-0">
-                <h3 className="mb-2 font-semibold text-[var(--accent-strong)]">{kind}</h3>
-                <div className="grid gap-2 sm:grid-cols-2">
-                  {SOUNDS.filter((s) => s.kind === kind).map((s) => {
-                    const words = s.example.split(",").map((w) => w.trim());
-                    return (
-                      <div key={s.symbol} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xl font-bold text-[var(--accent-strong)]">{s.symbol}</span>
-                          <button
-                            type="button"
-                            aria-label={`Nghe âm ${s.symbol}: ${s.example}`}
-                            onClick={() =>
-                              playAudioSequence(
-                                words.map((w) => IPA_AUDIO[w]!).filter(Boolean),
-                                0.8,
-                              )
-                            }
-                            className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-semibold text-[var(--accent-strong)] transition hover:border-[var(--accent)]"
-                          >
-                            <Volume2 size={16} /> Nghe âm
-                          </button>
-                        </div>
-                        <div className="mt-2 flex flex-wrap gap-1.5">
-                          {words.map((w) => (
-                            <button
-                              key={w}
-                              type="button"
-                              aria-label={`Nghe từ ${w}`}
-                              onClick={() => IPA_AUDIO[w] && playAudioSequence([IPA_AUDIO[w]!], 0.8)}
-                              className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
-                            >
-                              <Volume2 size={14} className="text-[var(--accent)]" /> {w}
-                            </button>
-                          ))}
-                        </div>
-                        <p className="mt-1.5 text-sm text-[var(--dim)]">{s.exampleVi}</p>
-                        <p className="mt-1 text-sm leading-relaxed">{s.tip}</p>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            ))}
+            <div className="grid gap-3">
+              {(["Nguyên âm", "Phụ âm"] as const).map((kind) => {
+                const kindSounds = SOUNDS.filter((s) => s.kind === kind);
+                return (
+                  <Collapsible
+                    key={kind}
+                    title={kind}
+                    sub={`${kindSounds.length} âm IPA`}
+                    defaultOpen={kind === "Nguyên âm"}
+                  >
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {kindSounds.map((s) => {
+                        const words = s.example.split(",").map((w) => w.trim());
+                        return (
+                          <div key={s.symbol} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xl font-bold text-[var(--accent-strong)]">{s.symbol}</span>
+                              <button
+                                type="button"
+                                aria-label={`Nghe âm ${s.symbol}: ${s.example}`}
+                                onClick={() =>
+                                  playAudioSequence(
+                                    words.map((w) => IPA_AUDIO[w]!).filter(Boolean),
+                                    0.8,
+                                  )
+                                }
+                                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm font-semibold text-[var(--accent-strong)] transition hover:border-[var(--accent)]"
+                              >
+                                <Volume2 size={16} /> Nghe âm
+                              </button>
+                            </div>
+                            <div className="mt-2 flex flex-wrap gap-1.5">
+                              {words.map((w) => (
+                                <button
+                                  key={w}
+                                  type="button"
+                                  aria-label={`Nghe từ ${w}`}
+                                  onClick={() => IPA_AUDIO[w] && playAudioSequence([IPA_AUDIO[w]!], 0.8)}
+                                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
+                                >
+                                  <Volume2 size={14} className="text-[var(--accent)]" /> {w}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="mt-1.5 text-sm text-[var(--dim)]">{s.exampleVi}</p>
+                            <p className="mt-1 text-sm leading-relaxed">{s.tip}</p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </Collapsible>
+                );
+              })}
+            </div>
           </Card>
 
-          <Card>
-            <h2 className="mb-1 text-lg font-bold">Cặp âm dễ nhầm — nghe so sánh</h2>
-            <p className="mb-4 text-sm leading-relaxed text-[var(--dim)]">
+          <Collapsible title="Cặp âm dễ nhầm — nghe so sánh" sub={`${MINIMAL_PAIRS.length} cặp âm hay nhầm`}>
+            <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">
               Bấm Nghe so sánh để nghe hai từ liên tiếp đọc chậm, rồi bấm từng từ nghe riêng.
             </p>
             <div className="grid gap-2.5 sm:grid-cols-2">
@@ -1936,7 +1943,7 @@ function FoundationView(props: ViewProps) {
                 </div>
               ))}
             </div>
-          </Card>
+          </Collapsible>
 
           <IpaPractice {...props} />
         </>
@@ -2314,7 +2321,7 @@ function VocabView({ go, state }: ViewProps) {
   const [onlyDue, setOnlyDue] = useState(false);
   const [query, setQuery] = useState("");
   const [openId, setOpenId] = useState<string | null>(null);
-  const [visibleCount, setVisibleCount] = useState(60);
+  const [visibleCount, setVisibleCount] = useState(20);
   const cardMap = new Map(state.flashcards.map((c) => [c.wordId, c]));
 
   const reviewMut = useMutation({
@@ -2354,29 +2361,14 @@ function VocabView({ go, state }: ViewProps) {
   const levelCounts = countBy(VOCAB, (w) => vocabLevel(w.word));
 
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <PageHead
         crumb="Kiến thức · Từ vựng TOEIC"
         title="Từ vựng TOEIC theo chủ đề"
         sub={`${VOCAB.length}/1.128 thẻ · thuộc ${knownCount} · đến hạn ${dueCount} · ghim ${pinnedCount}`}
       />
-      {dueCount > 0 && (
-        <Card className="!bg-[var(--amber-soft)]">
-          <p className="font-semibold">
-            Hôm nay có {dueCount} từ đến hạn ôn theo lịch trí nhớ.
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            <PrimaryBtn onClick={() => go({ name: "flashcards" })}>
-              <Layers size={17} /> Ôn từ đến hạn ngay
-            </PrimaryBtn>
-            <GhostBtn onClick={() => go({ name: "vocabModes" })}>
-              <Shuffle size={16} /> Nhiều cách học từ vựng
-            </GhostBtn>
-          </div>
-        </Card>
-      )}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <label className="relative flex-1">
+      <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center">
+        <label className="relative min-w-0 flex-1">
           <span className="sr-only">Tìm từ vựng</span>
           <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
           <input
@@ -2386,12 +2378,14 @@ function VocabView({ go, state }: ViewProps) {
             className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-3"
           />
         </label>
-        <PrimaryBtn onClick={() => go({ name: "flashcards" })}>
-          <Layers size={17} /> Flashcards SRS
-        </PrimaryBtn>
-        <GhostBtn onClick={() => go({ name: "vocabModes" })}>
-          <Shuffle size={16} /> Nhiều cách học
-        </GhostBtn>
+        <div className="flex flex-wrap gap-2">
+          <PrimaryBtn onClick={() => go({ name: "flashcards" })}>
+            <Layers size={17} /> {dueCount > 0 ? `Ôn ${dueCount} từ đến hạn` : "Flashcards SRS"}
+          </PrimaryBtn>
+          <GhostBtn onClick={() => go({ name: "vocabModes" })}>
+            <Shuffle size={16} /> Nhiều cách học
+          </GhostBtn>
+        </div>
       </div>
       <Collapsible title="Chủ đề & cấp độ" sub={topic !== "Tất cả" || level !== "Tất cả" ? `Đang lọc: ${topic} · ${level}` : `${VOCAB_TOPICS.length} chủ đề`}>
         <h2 className="mb-2.5 font-bold">Bài học theo chủ đề & cấp độ</h2>
@@ -2443,17 +2437,17 @@ function VocabView({ go, state }: ViewProps) {
           <p className="mt-1 text-sm text-[var(--dim)]">Chị thử từ khóa ngắn hơn hoặc chọn chủ đề Tất cả.</p>
         </Card>
       ) : (
-        <div className="grid gap-2.5">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5">
           {filtered.slice(0, visibleCount).map((w) => {
             const card = cardMap.get(w.id);
             const open = openId === w.id;
             return (
-              <div key={w.id} className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+              <div key={w.id} className="min-w-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
                 <button
                   type="button"
                   aria-expanded={open}
                   onClick={() => setOpenId(open ? null : w.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3.5 text-left"
+                  className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left"
                 >
                   <StatusIcon done={card?.known ?? false} started={!!card && !card.known} />
                   <span className="min-w-0 flex-1">
@@ -2608,61 +2602,12 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
   });
 
   return (
-    <div className="mx-auto grid w-full max-w-2xl gap-5">
+    <div className="mx-auto grid w-full max-w-2xl min-w-0 gap-4">
       <PageHead
         crumb="Ôn tập · Flashcards"
         title="Ôn tập Flashcards"
         sub={`${todayCards}/${state.dailyGoal} thẻ hôm nay · ${dueWords.length} từ đến hạn · nhớ ${knownCount}/${VOCAB.length} từ`}
       />
-      <Collapsible title="Lọc thẻ & thống kê trí nhớ" sub="Chủ đề, cấp độ, từ ghim, lịch hẹn SRS">
-        <h2 className="mb-2.5 font-bold">Lọc thẻ theo bài học chủ đề & cấp độ</h2>
-        <TopicLevelFilter
-          topic={topic}
-          level={level}
-          onTopic={(v) => { setTopic(v); setIndex(0); setFlipped(false); }}
-          onLevel={(v) => { setLevel(v); setIndex(0); setFlipped(false); }}
-          topicCounts={countBy(VOCAB, (w) => w.topic)}
-          levelCounts={countBy(VOCAB, (w) => vocabLevel(w.word))}
-          totalLabel={`${VOCAB.length} từ`}
-        />
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Chip active={onlyPinned} onClick={() => { setOnlyPinned((v) => !v); setIndex(0); }}>
-            Chỉ từ khó đã ghim · {pinnedCount}
-          </Chip>
-          <GhostBtn onClick={() => go({ name: "vocabModes" })}>
-            <Shuffle size={16} /> Đổi cách học từ
-          </GhostBtn>
-        </div>
-        <h3 className="mb-2 mt-4 font-bold">Thống kê trí nhớ</h3>
-        <div className="grid gap-2">
-          {SRS_BOX_LABEL.map((label, box) => {
-            const count =
-              box === 0
-                ? VOCAB.filter((w) => (cardMap.get(w.id)?.box ?? 0) === 0).length
-                : state.flashcards.filter((c) => c.box === box).length;
-            return (
-              <div key={label} className="flex items-center gap-3 text-sm">
-                <span className="w-44 shrink-0 font-medium">{label}</span>
-                <span className="min-w-0 flex-1">
-                  <ProgressBar value={(count / VOCAB.length) * 100} tone={box >= 3 ? "green" : "amber"} />
-                </span>
-                <span className="w-14 shrink-0 text-right font-semibold">{count} từ</span>
-              </div>
-            );
-          })}
-        </div>
-        <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
-          Lịch hẹn sắp tới:{" "}
-          {[1, 2, 3, 7, 14, 30]
-            .map((d) => {
-              const day = addDays(today, d);
-              const count = state.flashcards.filter((c) => c.dueDay === day).length;
-              return `${fmtDay(day)}: ${count} từ`;
-            })
-            .join(" · ")}
-          .
-        </p>
-      </Collapsible>
       {deck.length === 0 && (
         <Card>
           <p className="font-semibold">Chưa có thẻ nào trong bộ lọc này.</p>
@@ -2680,7 +2625,7 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
         </div>
         <ProgressBar value={(todayCards / Math.max(1, state.dailyGoal)) * 100} tone="amber" />
         {todayCards >= state.dailyGoal && (
-          <p className="mt-2 text-sm font-semibold text-[var(--green)]">
+          <p className="mt-1.5 text-sm font-semibold text-[var(--green)]">
             Đã đạt mục tiêu hôm nay. Ôn thêm vẫn được tính vào streak.
           </p>
         )}
@@ -2802,6 +2747,55 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
         Thẻ đã thuộc sẽ quay lại theo lịch giãn cách 1-14 ngày.
       </p>
       </>)}
+      <Collapsible title="Lọc thẻ & thống kê trí nhớ" sub={topic !== "Tất cả" || level !== "Tất cả" || onlyPinned ? `Đang lọc: ${topic} · ${level}${onlyPinned ? " · Đã ghim" : ""}` : "Chủ đề, cấp độ, từ ghim, lịch hẹn SRS"}>
+        <h2 className="mb-2.5 font-bold">Lọc thẻ theo bài học chủ đề & cấp độ</h2>
+        <TopicLevelFilter
+          topic={topic}
+          level={level}
+          onTopic={(v) => { setTopic(v); setIndex(0); setFlipped(false); }}
+          onLevel={(v) => { setLevel(v); setIndex(0); setFlipped(false); }}
+          topicCounts={countBy(VOCAB, (w) => w.topic)}
+          levelCounts={countBy(VOCAB, (w) => vocabLevel(w.word))}
+          totalLabel={`${VOCAB.length} từ`}
+        />
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Chip active={onlyPinned} onClick={() => { setOnlyPinned((v) => !v); setIndex(0); }}>
+            Chỉ từ khó đã ghim · {pinnedCount}
+          </Chip>
+          <GhostBtn onClick={() => go({ name: "vocabModes" })}>
+            <Shuffle size={16} /> Đổi cách học từ
+          </GhostBtn>
+        </div>
+        <h3 className="mb-2 mt-4 font-bold">Thống kê trí nhớ</h3>
+        <div className="grid gap-2">
+          {SRS_BOX_LABEL.map((label, box) => {
+            const count =
+              box === 0
+                ? VOCAB.filter((w) => (cardMap.get(w.id)?.box ?? 0) === 0).length
+                : state.flashcards.filter((c) => c.box === box).length;
+            return (
+              <div key={label} className="flex items-center gap-3 text-sm">
+                <span className="w-36 shrink-0 font-medium sm:w-44">{label}</span>
+                <span className="min-w-0 flex-1">
+                  <ProgressBar value={(count / VOCAB.length) * 100} tone={box >= 3 ? "green" : "amber"} />
+                </span>
+                <span className="w-14 shrink-0 text-right font-semibold">{count} từ</span>
+              </div>
+            );
+          })}
+        </div>
+        <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
+          Lịch hẹn sắp tới:{" "}
+          {[1, 2, 3, 7, 14, 30]
+            .map((d) => {
+              const day = addDays(today, d);
+              const count = state.flashcards.filter((c) => c.dueDay === day).length;
+              return `${fmtDay(day)}: ${count} từ`;
+            })
+            .join(" · ")}
+          .
+        </p>
+      </Collapsible>
       <div className="flex justify-center">
         <GhostBtn onClick={() => go({ name: "vocab" })}>
           <BookOpen size={16} /> Xem danh sách từ vựng
@@ -4140,7 +4134,7 @@ function PracticeHubView({ go, state }: ViewProps) {
                     {part.vi} · Đề thật {EXAM_COUNTS[part.id]} câu · Ngân hàng {count} câu · khoảng {baiCount} Bài tăng dần
                   </p>
                   <details className="group mt-1">
-                    <summary className="flex min-h-8 cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--accent)]">Kỹ năng chính/phụ <ChevronRight size={14} className="transition group-open:rotate-90" /></summary>
+                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--accent)]">Kỹ năng chính/phụ <ChevronRight size={14} className="transition group-open:rotate-90" /></summary>
                     <p className="text-sm">Chính: <strong>{skills.main}</strong> · Phụ: {skills.sub}</p>
                   </details>
                 </div>
@@ -4151,12 +4145,22 @@ function PracticeHubView({ go, state }: ViewProps) {
               <div className="mt-3">
                 <ProgressBar value={baiCount ? (doneBai / baiCount) * 100 : 0} tone="green" />
               </div>
-              <div className="mt-3.5 flex flex-wrap gap-2" aria-label={`Chế độ luyện Part ${part.num}`}>
-                {MODE_DEFS.map((m) => (
-                  <Chip key={m.id} active={m.id === "exam"} onClick={() => go({ name: "part", id: part.id, mode: m.id, topic, level })}>
-                    {m.label}
-                  </Chip>
-                ))}
+              <div className="mt-3.5 flex flex-wrap items-center gap-2" aria-label={`Chế độ luyện Part ${part.num}`}>
+                <PrimaryBtn onClick={() => go({ name: "part", id: part.id, mode: "exam", topic, level })}>
+                  Luyện thi Part {part.num}
+                </PrimaryBtn>
+                <details className="group w-full sm:w-auto">
+                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-medium hover:border-[var(--accent)]">
+                    Chế độ khác <ChevronRight size={15} className="transition group-open:rotate-90" />
+                  </summary>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {MODE_DEFS.filter((m) => m.id !== "exam").map((m) => (
+                      <Chip key={m.id} active={false} onClick={() => go({ name: "part", id: part.id, mode: m.id, topic, level })}>
+                        {m.label}
+                      </Chip>
+                    ))}
+                  </div>
+                </details>
               </div>
             </Card>
           );
@@ -4204,6 +4208,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
   const today = todaySaigon();
   const [period, setPeriod] = useState<"day" | "week" | "month">("day");
+  const [mobileBoardTab, setMobileBoardTab] = useState<"todo" | "done">("todo");
   const [anchor, setAnchor] = useState(today);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [title, setTitle] = useState("");
@@ -4457,7 +4462,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
         </Card>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-3" aria-label="Tiến độ todo theo kỳ">
+      <div className="grid grid-cols-3 gap-2" aria-label="Tiến độ todo theo kỳ">
         {(
           [
             ["day", "Hôm nay", todaySummary],
@@ -4473,19 +4478,20 @@ function TodoView({ go, state, showToast }: ViewProps) {
               setPeriod(p);
               setAnchor(today);
             }}
-            className={`rounded-[var(--radius)] border p-4 text-left transition ${
+            className={`min-h-14 rounded-[var(--radius)] border p-2.5 text-left transition sm:p-3.5 ${
               period === p
                 ? "border-[var(--accent)] bg-[var(--accent-soft)]"
                 : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
             }`}
           >
-            <span className="flex items-center gap-2 font-bold">
-              <CalendarDays size={17} className="text-[var(--accent)]" /> {label}
+            <span className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
+              <CalendarDays size={15} className="shrink-0 text-[var(--accent)]" />
+              <span className="truncate">{label}</span>
             </span>
-            <span className="mt-1.5 block text-sm text-[var(--dim)]">
-              Đã làm {s.done}/{s.total} việc · còn {s.total - s.done} việc
+            <span className="mt-1 block text-xs text-[var(--dim)] sm:text-sm">
+              {s.done}/{s.total} xong
             </span>
-            <span className="mt-2 block">
+            <span className="mt-1.5 block">
               <ProgressBar value={s.total ? (s.done / s.total) * 100 : 0} tone="green" />
             </span>
           </button>
@@ -4614,8 +4620,17 @@ function TodoView({ go, state, showToast }: ViewProps) {
         )}
       </Card>
 
+      <div className="grid grid-cols-2 gap-2 md:hidden" role="tablist" aria-label="Chuyển bảng Cần làm và Đã làm">
+        <Chip active={mobileBoardTab === "todo"} onClick={() => setMobileBoardTab("todo")}>
+          Cần làm ({todoColumn.length})
+        </Chip>
+        <Chip active={mobileBoardTab === "done"} onClick={() => setMobileBoardTab("done")}>
+          Đã làm ({doneColumn.length})
+        </Chip>
+      </div>
+
       <div className="grid items-start gap-4 md:grid-cols-2" aria-label="Bảng theo dõi todo">
-        <section className="rounded-[var(--radius)] border border-[var(--amber)] bg-[var(--surface)] p-3.5">
+        <section className={`rounded-[var(--radius)] border border-[var(--amber)] bg-[var(--surface)] p-3.5 ${mobileBoardTab === "todo" ? "block" : "hidden md:block"}`}>
           <h2 className="flex items-center justify-between font-bold">
             Cần làm
             <span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-sm text-[var(--amber)]">
@@ -4630,7 +4645,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
             <ul className="mt-3 grid gap-2.5">{todoColumn.map(renderTodo)}</ul>
           )}
         </section>
-        <section className="rounded-[var(--radius)] border border-[var(--green)] bg-[var(--surface)] p-3.5">
+        <section className={`rounded-[var(--radius)] border border-[var(--green)] bg-[var(--surface)] p-3.5 ${mobileBoardTab === "done" ? "block" : "hidden md:block"}`}>
           <h2 className="flex items-center justify-between font-bold">
             Đã làm
             <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-sm text-[var(--green)]">
@@ -4647,8 +4662,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
         </section>
       </div>
 
-      <Card>
-        <h2 className="mb-3 font-bold">{editingId !== null ? "Sửa việc" : "Thêm việc học"}</h2>
+      <Collapsible key={editingId ?? "new-todo"} title={editingId !== null ? "Sửa việc" : "Thêm việc học mới"} sub="Đặt ngày/giờ, ưu tiên và gắn bài học" defaultOpen={editingId !== null}>
         <div className="grid gap-3">
           <div>
             <label className="text-sm font-semibold" htmlFor="todo-title">Tên việc *</label>
@@ -4743,7 +4757,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
             )}
           </div>
         </div>
-      </Card>
+      </Collapsible>
     </div>
   );
 }
@@ -4774,7 +4788,7 @@ function Part1ThemeNotes(props: { onLesson: ViewProps["onLesson"]; state: State 
         <div className="grid gap-4">
           {theme.photos.map((photo, pi) => (
             <div key={pi} className="grid gap-3 sm:grid-cols-2">
-              <img src={photo.image} alt={photo.imageAlt} className="max-h-[480px] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain" />
+              <img src={photo.image} alt={photo.imageAlt} className="max-h-[45vh] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain sm:max-h-[460px]" />
               <div className="grid content-start gap-2.5">
                 {photo.statements.map((st, si) => {
                   const key = `${themeIdx}-${pi}-${si}`;
@@ -5252,7 +5266,7 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
       {unit.groups.map((group) => (
         <Card key={group.id}>
           {group.image && (
-            <img src={group.image} alt={group.imageAlt ?? "Tranh Part 1"} className="mb-4 max-h-[480px] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain" />
+            <img src={group.image} alt={group.imageAlt ?? "Tranh Part 1"} className="mb-4 max-h-[45vh] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain sm:max-h-[460px]" />
           )}
           {group.audio && (
             <div className="mb-4">
@@ -6077,11 +6091,11 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
   };
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-5">
+    <div className="mx-auto grid w-full max-w-3xl min-w-0 gap-4">
       <PageHead
         crumb="Luyện nghe · Dictation"
         title="Dictation: nghe và gõ lại"
-        sub={`${DICTATION.length} câu nghe-gõ: ${singles.length} câu đơn + ${conversations.length} đoạn hội thoại, mỗi đoạn 25 câu (${convLines.length} câu hội thoại) theo chủ đề công sở và cấp A2/B1/B2, giọng nam/nữ nhiều accent Mỹ/Anh/Úc/Canada/Ireland. Đạt từ 80% số từ là qua câu.${prog?.status === "done" ? " Chị đã hoàn thành bài này." : ""} Đã qua ${doneIds.size}/${DICTATION.length} câu.`}
+        sub={`${DICTATION.length} câu (${conversations.length} hội thoại × 25 câu + ${singles.length} câu đơn) · Đạt ≥ 80% qua câu · Đã qua ${doneIds.size}/${DICTATION.length} câu.${prog?.status === "done" ? " Đã hoàn thành." : ""}`}
       />
 
       <div className="flex flex-wrap gap-2" aria-label="Chọn dạng dictation">
@@ -6096,7 +6110,10 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
         </Chip>
       </div>
 
-      <Collapsible title="Cài đặt Dictation" sub="Chế độ chép, tốc độ, lặp voice, transcript, tự chuyển câu" defaultOpen>
+      <Collapsible
+        title="Cài đặt Dictation"
+        sub={`${practiceMode === "full" ? "Chép cả câu" : practiceMode === "fill-medium" ? "Điền từ vừa" : "Điền từ khó"} · ${speed}x · Lặp ${voiceRepeatLabel(repeatCount)}`}
+      >
         <div className="grid gap-3.5">
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Chế độ chép dictation">
             <span className="mr-1 text-sm font-semibold text-[var(--dim)]">Chế độ</span>
@@ -6443,8 +6460,8 @@ function SkillsView(props: ViewProps & { tab: SkillTab }) {
     <div className="grid gap-5">
       <PageHead
         crumb="Luyện 4 kỹ năng"
-        title="Bài tập 4 kỹ năng, mức độ tăng dần"
-        sub="Listening và Reading bám dạng TOEIC; Speaking và Writing luyện nền tảng với mẫu câu hỗ trợ và chấm tự động cho bài viết."
+        title="Bài tập 4 kỹ năng"
+        sub="Listening · Reading bám dạng TOEIC; Speaking · Writing có mẫu câu & chấm tự động."
       />
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn kỹ năng">
         {tabs.map((t) => (
@@ -6799,8 +6816,7 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
 
   return (
     <div className="grid gap-5">
-      <Card>
-        <h2 className="mb-2.5 font-bold">Lọc bài viết theo chủ đề & cấp độ</h2>
+      <Collapsible title="Lọc bài viết theo chủ đề & cấp độ" sub={`Đang hiện ${wrTasks.length}/${WRITING_TASKS.length} bài viết`}>
         <TopicLevelFilter
           topic={wrTopic}
           level={wrLevel}
@@ -6810,8 +6826,7 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
           levelCounts={countBy(WRITING_TASKS, (t) => taskLevel(t.level))}
           totalLabel={`${WRITING_TASKS.length} bài viết`}
         />
-        <p className="mt-2 text-sm text-[var(--dim)]">Đang hiện {wrTasks.length}/{WRITING_TASKS.length} bài viết.</p>
-      </Card>
+      </Collapsible>
       <div className="flex flex-wrap gap-2" aria-label="Chọn bài viết">
         {wrTasks.map((t) => (
           <Chip
@@ -6948,7 +6963,7 @@ function WritingExam({ onAttempt, showToast }: Pick<ViewProps, "onAttempt" | "sh
                   Câu {i + 1} · {task.kind} · gợi ý {task.minutes} phút
                 </p>
                 {task.image && (
-                  <img src={task.image} alt={task.imageAlt ?? "Tranh viết câu"} className="mt-3 max-h-[480px] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain" />
+                  <img src={task.image} alt={task.imageAlt ?? "Tranh viết câu"} className="mt-3 max-h-[45vh] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain sm:max-h-[460px]" />
                 )}
                 <p className="mt-2 leading-relaxed">{task.prompt}</p>
                 <label className="mt-3 block">
@@ -7311,58 +7326,45 @@ function LecturesView(props: ViewProps & { lectureId?: string }) {
   const lecture = LECTURES.find((l) => l.id === props.lectureId) ?? LECTURES[0]!;
   const lessons = lessonMap(state);
 
+  const doneLectures = LECTURES.filter((l) => lessons.get(`lecture-${l.id}`)?.status === "done").length;
+
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <PageHead
         crumb="Lộ trình · Bài giảng video"
         title="Bài giảng video"
-        sub="Lộ trình từng bước từ cơ bản: xem slide + giọng giảng + phụ đề song ngữ, luyện ngay sau từng đoạn, kiểm tra cuối bài và ôn lỗi. Chỉnh tốc độ phát, bấm transcript để nhảy đoạn, ghi chú theo mốc thời gian."
+        sub={`Đã xong ${doneLectures}/${LECTURES.length} bài · slide + giọng giảng + phụ đề song ngữ + ghi chú mốc thời gian.`}
       />
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-bold">Lộ trình bài giảng A2 → B1</h2>
-          <span className="text-sm font-medium text-[var(--dim)]">
-            Đã xong {LECTURES.filter((l) => lessons.get(`lecture-${l.id}`)?.status === "done").length}/{LECTURES.length} bài
-          </span>
-        </div>
-        <div className="mt-2.5">
-          <ProgressBar
-            value={(LECTURES.filter((l) => lessons.get(`lecture-${l.id}`)?.status === "done").length / LECTURES.length) * 100}
-            tone="green"
-          />
-        </div>
-        <ol className="mt-3.5 grid gap-2 sm:grid-cols-2">
-          {LECTURES.map((l, i) => {
-            const tax = LECTURE_TAXONOMY[l.id];
-            const prog = lessons.get(`lecture-${l.id}`);
-            return (
-              <li key={l.id}>
-                <button
-                  type="button"
-                  onClick={() => go({ name: "lectures", id: l.id })}
-                  className="flex w-full items-start gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-[var(--accent)]"
-                >
-                  <StatusIcon done={prog?.status === "done"} started={prog?.status === "in_progress"} />
-                  <span className="min-w-0">
-                    <span className="block text-xs font-semibold text-[var(--dim)]">
-                      {tax?.step ?? `Bước ${i + 1}`} · {l.segments.length} đoạn · {LECTURE_QUIZ[l.id]?.length ?? 0} câu kiểm tra
-                    </span>
-                    <span className="block font-semibold leading-snug">{l.title} — {l.vi}</span>
-                    {tax && (
-                      <span className="mt-1.5 block">
-                        <TopicLevelTags topic={tax.topic} level={tax.level} />
-                      </span>
-                    )}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ol>
+      <Card className="!p-3.5 lg:hidden">
+        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
+          <span>Chọn bài giảng ({doneLectures}/{LECTURES.length} đã xong)</span>
+          <select
+            aria-label="Chọn bài giảng video"
+            value={lecture.id}
+            onChange={(e) => go({ name: "lectures", id: e.target.value })}
+            className="min-h-11 min-w-0 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-medium"
+          >
+            {LECTURES.map((l, i) => {
+              const prog = lessons.get(`lecture-${l.id}`);
+              const status = prog?.status === "done" ? "✓ " : "";
+              return (
+                <option key={l.id} value={l.id}>
+                  {status}Bài {i + 1}: {l.title} — {l.vi}
+                </option>
+              );
+            })}
+          </select>
+        </label>
       </Card>
-      <div className="grid gap-5 lg:grid-cols-[280px_1fr]">
-        <Card className="h-fit !p-3">
-          <h2 className="px-1.5 pb-2 pt-1 font-bold">Danh sách bài giảng</h2>
+      <div className="grid min-w-0 gap-5 lg:grid-cols-[280px_1fr]">
+        <Card className="hidden h-fit !p-3 lg:block">
+          <div className="px-1.5 pb-2 pt-1">
+            <h2 className="font-bold">Lộ trình bài giảng</h2>
+            <p className="text-xs text-[var(--dim)]">Đã xong {doneLectures}/{LECTURES.length} bài</p>
+            <div className="mt-1.5">
+              <ProgressBar value={(doneLectures / LECTURES.length) * 100} tone="green" />
+            </div>
+          </div>
           <ul className="grid gap-1">
             {LECTURES.map((l) => {
               const prog = lessons.get(`lecture-${l.id}`);
@@ -7486,7 +7488,7 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
   });
 
   return (
-    <div className="grid min-w-0 gap-4">
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div>
         <p className="text-sm text-[var(--dim)]">{lecture.chapter}</p>
         <h2 className="text-xl font-bold leading-tight sm:text-2xl">
@@ -8130,7 +8132,7 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
             <Card key={`${item.groupId ?? item.q.q}-${i}`}>
               <p className="mb-2.5 text-sm font-semibold text-[var(--accent-strong)]">{item.groupLabel} · Câu {i + 1}/{questions.length}</p>
               {firstOfGroup && item.image && (
-                <img src={item.image} alt={item.imageAlt ?? "Tranh Part 1"} className="mb-3 max-h-[480px] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain" />
+                <img src={item.image} alt={item.imageAlt ?? "Tranh Part 1"} className="mb-3 max-h-[45vh] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain sm:max-h-[460px]" />
               )}
               {firstOfGroup && item.audio && (isExam && (item.partNum ?? 9) <= 4 ? (
                 <div className="mb-3"><ExamAudio src={item.audio} label={`Audio câu ${i + 1}`} unlocked={submitted} /></div>

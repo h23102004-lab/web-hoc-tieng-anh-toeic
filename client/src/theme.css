@@ -66,10 +66,16 @@
   }
 }
 
+html,
 body {
   font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
   background: var(--bg);
   color: var(--text);
+  overflow-x: clip;
+}
+
+img {
+  max-width: 100%;
 }
 
 @layer base {
