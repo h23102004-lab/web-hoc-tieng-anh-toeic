@@ -1,0 +1,1 @@
+ALTER TABLE flashcard_state ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0;

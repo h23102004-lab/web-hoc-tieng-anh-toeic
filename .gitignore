@@ -1,0 +1,26 @@
+node_modules/
+.space-build/
+.space-build-cloudflare/
+.space-build-cvm/
+.harness/
+audits/
+app.db
+app.db-shm
+app.db-wal
+blobs/
+client/dist/
+server/dist/
+.env
+.env.*
+*.log
+.DS_Store
+# Không đẩy lên GitHub public: ngữ cảnh cá nhân, hướng dẫn builder,
+# lockfile chứa đường dẫn máy local và metadata sinh ảnh (URL ký tạm).
+DATA-PLAN.md
+AGENTS.md
+bun.lock
+.bun-cache/
+.xmds-icon
+client/.tsbuildinfo*
+server/.tsbuildinfo*
+client/src/assets/media-generation-*.json
