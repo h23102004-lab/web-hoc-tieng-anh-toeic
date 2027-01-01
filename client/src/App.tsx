@@ -1189,7 +1189,7 @@ export function App() {
     );
   };
   const sidebar = (
-    <nav aria-label="Điều hướng khóa học" className="flex h-full flex-col px-3 py-2.5">
+    <nav aria-label="Điều hướng khóa học" className="flex h-full min-h-0 w-full flex-1 flex-col px-3 py-2.5">
       <div className="flex shrink-0 items-center gap-2 px-0.5 pb-2">
         <button type="button" onClick={() => goTop({ name: "home" })} className="flex h-10 min-h-10 w-10 shrink-0 items-center justify-center" aria-label="Về trang chính EngNote">
           <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây vẫy tay" width={38} height={38} className="h-[38px] w-[38px] rounded-[12px] border border-[var(--border)] object-cover" />
@@ -1200,7 +1200,8 @@ export function App() {
         </div>
         <GoogleAccountMenu compact onOpenSettings={() => goTop({ name: "settings" })} />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[var(--border)] pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* Menu giữa chỉ cuộn nội bộ khi màn thấp; Cài đặt neo đáy sidebar. */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[var(--border)] pb-1.5 pt-1.5 [scrollbar-gutter:stable] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {navGroups.map((group, gi) => (
           <div key={group.title ?? `g${gi}`}>
             {group.title && (
@@ -1209,15 +1210,17 @@ export function App() {
             <div className="grid gap-px">{group.items.map((item) => navButton(item))}</div>
           </div>
         ))}
-        <div className="mt-1.5 border-t border-[var(--border)] pt-1.5">{navButton(settingsItem)}</div>
       </div>
+      <div className="mt-auto shrink-0 border-t border-[var(--border)] pb-0.5 pt-1.5">{navButton(settingsItem)}</div>
     </nav>
   );
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <div className="mx-auto flex w-full max-w-[1260px] items-start gap-5 px-3 py-3 sm:px-5 lg:max-w-none lg:p-0">
-        <aside className="sidebar-paper sticky top-0 hidden h-[100dvh] w-[224px] shrink-0 self-start overflow-hidden border-r border-[var(--border)] bg-[var(--sidebar)] lg:block">
+      <div className="mx-auto flex w-full max-w-[1260px] items-start gap-5 px-3 py-3 sm:px-5 lg:min-h-[100dvh] lg:max-w-none lg:p-0">
+        {/* Sidebar desktop sticky cao hết màn hình: lăn chuột vùng phải,
+            sidebar đứng yên. Ancestor không overflow hidden/transform. */}
+        <aside className="sidebar-paper sticky top-0 hidden h-[100dvh] w-[224px] shrink-0 self-start overflow-hidden border-r border-[var(--border)] bg-[var(--sidebar)] lg:flex lg:flex-col">
           {sidebar}
         </aside>
 

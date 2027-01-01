@@ -238,7 +238,8 @@ svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
   text-underline-offset: 6px;
 }
 .index-tab { border-radius: 999px; }
-.sidebar-paper { position: relative; }
+/* Không đặt position cho .sidebar-paper: CSS ngoài layer đè utility sticky
+   của Tailwind, làm sidebar desktop cuộn theo trang thay vì đứng yên. */
 .sticker-progress {
   border-width: 1.5px;
   box-shadow: 0 2px 0 rgba(71, 105, 170, 0.14);
