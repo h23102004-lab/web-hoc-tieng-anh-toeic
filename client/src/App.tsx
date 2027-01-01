@@ -57,6 +57,8 @@ import { api, type ApiResponse } from "./api";
 import { AnkiPanel, MistakeCardButton, TappableText, WordLookupProvider } from "./wordTools";
 import { GoogleAccountCard, GoogleAccountMenu } from "./googleAuth";
 import { BASIC_AUDIO } from "./audioMap";
+import { SENTENCE_SECTIONS, SENTENCE_FINAL_TEST, type LessonExercise } from "./sentenceBank";
+import { SENTENCE_AUDIO, TENSE_EXAMPLE_AUDIO, BASIC_EXAMPLE_AUDIO, GRAMMAR_EXAMPLE_AUDIO } from "./lessonAudio";
 import { VOCAB_AUDIO } from "./vocabAudio";
 import { IPA_AUDIO } from "./ipaAudio";
 import { NEW_LISTENING_LESSONS } from "./listeningBank";
@@ -107,7 +109,6 @@ import {
   LISTENING_MEANING,
   PARTS,
   READING_EXTRA,
-  SENTENCE_PATTERNS,
   SOUNDS,
   SPEAKING_TASKS,
   TENSES,
@@ -342,9 +343,9 @@ function NavCard({
 }
 
 /** Hướng dẫn/lọc phụ thu vào (?) hoặc details để màn làm bài thấy nội dung ngay. */
-function HelpDetails({ label, children }: { label: string; children: ReactNode }) {
+function HelpDetails({ label, children, defaultOpen = false }: { label: string; children: ReactNode; defaultOpen?: boolean }) {
   return (
-    <details className="cute-shadow rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">
+    <details open={defaultOpen} className="cute-shadow rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">
       <summary className="flex min-h-11 items-center gap-2 font-bold text-[var(--accent-strong)]">
         <HelpCircle size={18} aria-hidden /> {label}
         <ChevronRight size={16} className="ml-auto text-[var(--dim)]" aria-hidden />
@@ -1672,7 +1673,7 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
               <p className="line-clamp-2 mt-1.5 text-[16px] leading-relaxed text-[var(--dim)]">
                 {foundationDone
                   ? nextTense.common
-                  : "Bảng âm IPA, 6 mẫu cấu trúc câu và từ vựng cơ bản trước khi vào từng thì."}
+                  : "Bảng âm IPA, bài cấu trúc câu 12 phần có giải thích kỹ và bài tập từng phần, từ vựng cơ bản trước khi vào từng thì."}
               </p>
               <button
                 type="button"
@@ -2238,10 +2239,710 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
   );
 }
 
+// ---- Bài giảng nền tảng/ngữ pháp: giải thích kỹ + bài tập ngay từng phần nhỏ ----
+let currentLessonAudio: HTMLAudioElement | null = null;
+
+function ExampleAudioButton({ src, label }: { src?: string; label: string }) {
+  const [playing, setPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  if (!src) return null;
+  return (
+    <>
+      <audio
+        ref={audioRef}
+        src={src}
+        preload="none"
+        onEnded={() => setPlaying(false)}
+        onPause={() => setPlaying(false)}
+        onPlay={() => setPlaying(true)}
+      />
+      <button
+        type="button"
+        aria-label={playing ? `Dừng nghe: ${label}` : `Nghe ví dụ: ${label}`}
+        aria-pressed={playing}
+        onClick={() => {
+          const audio = audioRef.current;
+          if (!audio) return;
+          if (playing) {
+            audio.pause();
+            return;
+          }
+          if (currentLessonAudio && currentLessonAudio !== audio) currentLessonAudio.pause();
+          currentLessonAudio = audio;
+          audio.currentTime = 0;
+          void audio.play().catch(() => setPlaying(false));
+        }}
+        className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3.5 py-1.5 text-sm font-semibold transition ${
+          playing
+            ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+            : "border-[var(--border)] bg-[var(--surface)] text-[var(--accent-strong)] hover:border-[var(--accent)]"
+        }`}
+      >
+        {playing ? <Pause size={16} /> : <Volume2 size={16} />}
+        {playing ? "Dừng" : "Nghe"}
+      </button>
+    </>
+  );
+}
+
+function normalizeAnswer(text: string): string {
+  return text
+    .toLowerCase()
+    .replace(/[.!?]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function LessonExerciseBlock({
+  ex,
+  index,
+  source,
+  onResult,
+  onMistake,
+}: {
+  ex: LessonExercise;
+  index: number;
+  source: string;
+  onResult: (id: string, correct: boolean) => void;
+  onMistake: ViewProps["onMistake"];
+}) {
+  const [selected, setSelected] = useState<number | null>(null);
+  const [typed, setTyped] = useState("");
+  const [chosen, setChosen] = useState<number[]>([]);
+  const [checked, setChecked] = useState(false);
+  const [correct, setCorrect] = useState(false);
+  const [emptyError, setEmptyError] = useState("");
+
+  const audioSrc = ex.audioKey ? (SENTENCE_AUDIO[ex.audioKey] ?? ex.audioKey) : undefined;
+  const builtText = chosen.map((i) => ex.words?.[i] ?? "").join(" ");
+  const userText =
+    ex.kind === "build"
+      ? builtText
+      : ex.options
+        ? selected != null
+          ? (ex.options[selected] ?? "")
+          : ""
+        : typed.trim();
+
+  const canCheck =
+    ex.kind === "build"
+      ? chosen.length === (ex.words?.length ?? 0)
+      : ex.options
+        ? selected != null
+        : typed.trim().length > 0;
+
+  const check = () => {
+    if (!canCheck) {
+      setEmptyError(
+        ex.options
+          ? "Chọn một đáp án trước rồi bấm Kiểm tra nhé."
+          : ex.kind === "build"
+            ? "Bấm đủ các mảnh để ghép trọn câu trước nhé."
+            : "Gõ câu trả lời trước rồi bấm Kiểm tra nhé.",
+      );
+      return;
+    }
+    setEmptyError("");
+    const isCorrect = ex.options
+      ? selected === ex.answer
+      : (ex.accept ?? [ex.correctText]).some(
+          (a) => normalizeAnswer(a) === normalizeAnswer(userText),
+        );
+    setCorrect(isCorrect);
+    setChecked(true);
+    onResult(ex.id, isCorrect);
+    if (!isCorrect) {
+      onMistake({
+        source,
+        question: ex.prompt,
+        correctAnswer: ex.correctText,
+        userAnswer: userText || "(chưa trả lời)",
+        explain: ex.explain,
+      });
+    }
+  };
+
+  const reset = () => {
+    setSelected(null);
+    setTyped("");
+    setChosen([]);
+    setChecked(false);
+    setCorrect(false);
+    setEmptyError("");
+  };
+
+  return (
+    <div className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <p className="min-w-0 font-medium leading-relaxed">
+          <span className="mr-2 text-[var(--accent)]">Bài {index + 1} · {ex.label}.</span>
+          {ex.prompt}
+        </p>
+        {ex.kind === "listen" && audioSrc && (
+          <ExampleAudioButton src={audioSrc} label={ex.prompt} />
+        )}
+      </div>
+
+      {ex.kind === "build" && ex.words && (
+        <div className="mt-3 grid gap-2.5">
+          <div
+            className="flex min-h-12 flex-wrap items-center gap-2 rounded-[var(--radius)] border border-dashed border-[var(--border)] bg-[var(--surface)] p-2.5"
+            aria-label="Câu đang ghép"
+          >
+            {chosen.length === 0 && (
+              <span className="px-1 text-sm text-[var(--dim)]">Bấm các mảnh bên dưới theo đúng thứ tự</span>
+            )}
+            {chosen.map((wordIdx, pos) => (
+              <button
+                key={`${wordIdx}-${pos}`}
+                type="button"
+                disabled={checked}
+                aria-label={`Bỏ mảnh ${ex.words?.[wordIdx] ?? ""}`}
+                onClick={() => setChosen(chosen.filter((_, j) => j !== pos))}
+                className="min-h-11 rounded-full bg-[var(--accent-soft)] px-3.5 py-1.5 font-medium text-[var(--accent-strong)]"
+              >
+                {ex.words?.[wordIdx]}
+              </button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {ex.words.map((w, i) =>
+              chosen.includes(i) ? null : (
+                <button
+                  key={`${w}-${i}`}
+                  type="button"
+                  disabled={checked}
+                  aria-label={`Thêm mảnh ${w}`}
+                  onClick={() => setChosen([...chosen, i])}
+                  className="btn-pop-soft min-h-11 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 font-medium hover:border-[var(--accent)]"
+                >
+                  {w}
+                </button>
+              ),
+            )}
+          </div>
+        </div>
+      )}
+
+      {ex.options && (
+        <div className="mt-3 grid gap-2" role="radiogroup" aria-label={`Đáp án bài ${index + 1}`}>
+          {ex.options.map((opt, i) => {
+            const isSel = selected === i;
+            const isRight = checked && i === ex.answer;
+            const isWrong = checked && isSel && i !== ex.answer;
+            return (
+              <button
+                key={`${opt}-${i}`}
+                type="button"
+                role="radio"
+                aria-checked={isSel}
+                disabled={checked}
+                onClick={() => setSelected(i)}
+                className={`flex min-h-12 items-center gap-3 rounded-[var(--radius)] border px-4 py-2.5 text-left transition ${
+                  isRight
+                    ? "border-[var(--green)] bg-[var(--green-soft)]"
+                    : isWrong
+                      ? "border-[var(--red)] bg-[var(--red-soft)]"
+                      : isSel
+                        ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                        : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                }`}
+              >
+                <span
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-sm font-bold ${
+                    isSel || isRight
+                      ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
+                      : "border-[var(--border)] text-[var(--dim)]"
+                  }`}
+                >
+                  {LETTERS[i]}
+                </span>
+                <span className="leading-relaxed">{opt}</span>
+                {isRight && <Check size={18} className="ml-auto shrink-0 text-[var(--green)]" />}
+                {isWrong && <X size={18} className="ml-auto shrink-0 text-[var(--red)]" />}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {!ex.options && ex.kind !== "build" && (
+        <label className="mt-3 block">
+          <span className="sr-only">Câu trả lời bài {index + 1}</span>
+          <input
+            {...FIELDS.recordMistake.userAnswer}
+            value={typed}
+            disabled={checked}
+            onChange={(e) => setTyped(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !checked) check();
+            }}
+            placeholder="Gõ câu trả lời bằng tiếng Anh…"
+            aria-label={`Câu trả lời bài ${index + 1}: ${ex.prompt}`}
+            className="min-h-12 w-full border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-base"
+          />
+        </label>
+      )}
+
+      {emptyError && (
+        <p role="alert" className="mt-2 text-sm font-medium text-[var(--red)]">
+          {emptyError}
+        </p>
+      )}
+
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {!checked ? (
+          <PrimaryBtn onClick={check}>Kiểm tra</PrimaryBtn>
+        ) : (
+          <GhostBtn onClick={reset}>
+            <RotateCcw size={16} /> Làm lại bài này
+          </GhostBtn>
+        )}
+      </div>
+
+      {checked && (
+        <div
+          role="status"
+          className={`mt-3 rounded-[var(--radius)] p-3.5 leading-relaxed ${
+            correct ? "bg-[var(--green-soft)]" : "bg-[var(--red-soft)]"
+          }`}
+        >
+          <p className={`font-semibold ${correct ? "text-[var(--green)]" : "text-[var(--red)]"}`}>
+            {correct ? "Đúng rồi." : `Chưa đúng. Đáp án đúng: ${ex.correctText}`}
+          </p>
+          <p className="mt-1 text-[15px]">{ex.explain}</p>
+          {!correct && (
+            <p className="mt-1 text-sm text-[var(--dim)]">Câu này đã lưu vào Ôn lại lỗi sai để ôn sau.</p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function SentencePatternsLesson(props: ViewProps) {
+  const { go, state, onLesson, onAttempt, onMistake } = props;
+  const [results, setResults] = useState<Record<string, boolean>>({});
+  const recordedScoreRef = useRef<number | null>(null);
+  const prog = lessonMap(state).get("foundation-patterns");
+  const allExercises = useMemo(
+    () => [...SENTENCE_SECTIONS.flatMap((s) => s.exercises), ...SENTENCE_FINAL_TEST],
+    [],
+  );
+  const doneCount = allExercises.filter((e) => e.id in results).length;
+  const correctCount = allExercises.filter((e) => results[e.id]).length;
+  const finalDone = SENTENCE_FINAL_TEST.filter((e) => e.id in results).length;
+  const finalCorrect = SENTENCE_FINAL_TEST.filter((e) => results[e.id]).length;
+
+  useEffect(() => {
+    if (prog?.status !== "done") onLesson("foundation-patterns", "in_progress", prog?.score ?? null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (
+      finalDone === SENTENCE_FINAL_TEST.length &&
+      recordedScoreRef.current !== finalCorrect
+    ) {
+      recordedScoreRef.current = finalCorrect;
+      const pct = Math.round((finalCorrect / SENTENCE_FINAL_TEST.length) * 100);
+      onAttempt("grammar", "Cấu trúc câu cơ bản — kiểm tra cuối bài", finalCorrect, SENTENCE_FINAL_TEST.length);
+      onLesson("foundation-patterns", pct >= 70 ? "done" : "in_progress", pct);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [finalDone, finalCorrect]);
+
+  const onResult = (id: string, correct: boolean) =>
+    setResults((r) => ({ ...r, [id]: correct }));
+
+  return (
+    <div className="grid gap-5">
+      <Card>
+        <h2 className="text-lg font-bold">Học bài này thế nào?</h2>
+        <p className="mt-1.5 leading-relaxed text-[var(--dim)]">
+          {SENTENCE_SECTIONS.length} phần nhỏ, học lần lượt từ trên xuống. Mỗi phần có công thức,
+          khi nào dùng, từng thành phần, ví dụ Anh–Việt có loa, lỗi người Việt hay sai và chỗ dễ
+          nhầm. Đọc xong một phần là làm ngay bài tập của phần đó, chấm và giải thích tại chỗ.
+          Cuối bài có kiểm tra tổng hợp {SENTENCE_FINAL_TEST.length} câu.
+        </p>
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="font-medium">
+            Tiến độ bài: {doneCount}/{allExercises.length} bài tập · đúng {correctCount}
+          </span>
+          <span className="text-[var(--dim)]">
+            {prog?.status === "done"
+              ? `Đã hoàn thành${prog.score != null ? ` · kiểm tra cuối bài ${prog.score}%` : ""}`
+              : "Đạt từ 70% kiểm tra cuối bài là hoàn thành bài."}
+          </span>
+        </div>
+        <div className="mt-2">
+          <ProgressBar value={(doneCount / allExercises.length) * 100} tone="green" />
+        </div>
+        <nav className="mt-4 flex flex-wrap gap-1.5" aria-label="Mục lục các phần">
+          {SENTENCE_SECTIONS.map((s) => {
+            const done = s.exercises.filter((e) => e.id in results).length;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() =>
+                  document
+                    .getElementById(`sentence-section-${s.id}`)
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                }
+                className="btn-pop-soft min-h-11 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-sm font-medium hover:border-[var(--accent)]"
+              >
+                {s.title.split("—")[0]?.trim() ?? s.title}
+                {done === s.exercises.length ? " ✓" : done > 0 ? ` · ${done}/${s.exercises.length}` : ""}
+              </button>
+            );
+          })}
+          <button
+            type="button"
+            onClick={() =>
+              document
+                .getElementById("sentence-final-test")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" })
+            }
+            className="btn-pop min-h-11 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-sm font-semibold text-[var(--on-accent)]"
+          >
+            Kiểm tra cuối bài
+          </button>
+        </nav>
+      </Card>
+
+      {SENTENCE_SECTIONS.map((section) => {
+        const done = section.exercises.filter((e) => e.id in results).length;
+        return (
+          <Card key={section.id} className="scroll-mt-4">
+            <div id={`sentence-section-${section.id}`} className="scroll-mt-4">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <h2 className="text-xl font-bold">{section.title}</h2>
+                <span className="text-sm text-[var(--dim)]">
+                  Bài tập phần này: {done}/{section.exercises.length}
+                </span>
+              </div>
+              <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--accent-soft)] px-4 py-3 font-mono text-[15px] font-semibold leading-relaxed text-[var(--accent-strong)]">
+                {section.formula}
+              </p>
+
+              <h3 className="mb-1.5 mt-5 font-bold">Khi nào dùng?</h3>
+              <ul className="grid gap-1.5 leading-relaxed">
+                {section.when.map((w) => (
+                  <li key={w} className="flex gap-2">
+                    <Check size={17} className="mt-1 shrink-0 text-[var(--green)]" />
+                    <span>{w}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <h3 className="mb-2 mt-5 font-bold">Từng thành phần</h3>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {section.parts.map((part) => (
+                  <div key={part.label} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
+                    <p className="font-semibold text-[var(--accent-strong)]">{part.label}</p>
+                    <p className="mt-0.5 text-[15px] leading-relaxed">{part.desc}</p>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="mb-2 mt-5 font-bold">Ví dụ — bấm loa nghe rồi đọc theo</h3>
+              <div className="grid gap-2.5">
+                {section.examples.map((ex) => (
+                  <div
+                    key={ex.audioKey}
+                    className="flex items-start justify-between gap-3 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium leading-relaxed">{ex.en}</p>
+                      <p className="mt-0.5 text-[15px] text-[var(--dim)]">{ex.vi}</p>
+                      <p className="mt-1 text-sm leading-relaxed text-[var(--accent-strong)]">{ex.note}</p>
+                    </div>
+                    <ExampleAudioButton src={SENTENCE_AUDIO[ex.audioKey]} label={ex.en} />
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="mb-2 mt-5 font-bold text-[var(--red)]">Lỗi người Việt hay sai</h3>
+              <div className="grid gap-2.5">
+                {section.mistakes.map((m) => (
+                  <div key={m.wrong} className="rounded-[var(--radius)] bg-[var(--red-soft)] p-3.5 leading-relaxed">
+                    <p>
+                      <span className="line-through opacity-70">{m.wrong}</span>
+                    </p>
+                    <p className="font-semibold text-[var(--green)]">{m.right}</p>
+                    <p className="mt-1 text-[15px]">{m.note}</p>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="mb-2 mt-5 font-bold">{section.compare.title}</h3>
+              <div className="grid gap-2.5">
+                {section.compare.rows.map((row) => (
+                  <div key={row.a} className="rounded-[var(--radius)] border border-[var(--border)] p-3.5 leading-relaxed">
+                    <p className="grid gap-1 sm:grid-cols-2 sm:gap-3">
+                      <span className="font-medium">{row.a}</span>
+                      <span className="font-medium">{row.b}</span>
+                    </p>
+                    <p className="mt-1.5 text-[15px] text-[var(--dim)]">{row.note}</p>
+                  </div>
+                ))}
+              </div>
+
+              <h3 className="mb-1 mt-6 font-bold">Bài tập ngay — {section.title.split("—")[1]?.trim() ?? section.title}</h3>
+              <p className="mb-3 text-sm text-[var(--dim)]">
+                Làm từng bài, bấm Kiểm tra để xem đúng sai và giải thích. Câu sai tự lưu vào Ôn lại lỗi sai.
+              </p>
+              <div className="grid gap-3">
+                {section.exercises.map((ex, i) => (
+                  <LessonExerciseBlock
+                    key={ex.id}
+                    ex={ex}
+                    index={i}
+                    source={`Cấu trúc câu: ${section.title}`}
+                    onResult={onResult}
+                    onMistake={onMistake}
+                  />
+                ))}
+              </div>
+            </div>
+          </Card>
+        );
+      })}
+
+      <Card className="scroll-mt-4">
+        <div id="sentence-final-test" className="scroll-mt-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xl font-bold">Kiểm tra cuối bài</h2>
+            <span className="text-sm text-[var(--dim)]">
+              Đã làm {finalDone}/{SENTENCE_FINAL_TEST.length} câu
+            </span>
+          </div>
+          <p className="mt-1.5 leading-relaxed text-[var(--dim)]">
+            {SENTENCE_FINAL_TEST.length} câu trộn tất cả các phần: chọn đáp án, ghép câu, điền từ,
+            sửa lỗi, dịch và nghe. Đạt từ 70% là hoàn thành bài; câu sai lưu vào Ôn lại lỗi sai.
+          </p>
+          <div className="mt-3">
+            <ProgressBar value={(finalDone / SENTENCE_FINAL_TEST.length) * 100} tone="amber" />
+          </div>
+          <div className="mt-4 grid gap-3">
+            {SENTENCE_FINAL_TEST.map((ex, i) => (
+              <LessonExerciseBlock
+                key={ex.id}
+                ex={ex}
+                index={i}
+                source="Cấu trúc câu: kiểm tra cuối bài"
+                onResult={onResult}
+                onMistake={onMistake}
+              />
+            ))}
+          </div>
+          {finalDone === SENTENCE_FINAL_TEST.length && (
+            <div role="status" className="mt-4 rounded-[var(--radius)] bg-[var(--accent-soft)] p-4 leading-relaxed">
+              <p className="font-bold">
+                Kết quả kiểm tra cuối bài: đúng {finalCorrect}/{SENTENCE_FINAL_TEST.length} câu (
+                {Math.round((finalCorrect / SENTENCE_FINAL_TEST.length) * 100)}%).
+              </p>
+              <p className="mt-1 text-[15px]">
+                {finalCorrect / SENTENCE_FINAL_TEST.length >= 0.7
+                  ? "Bài Cấu trúc câu cơ bản đã hoàn thành. Học tiếp Ngữ pháp 12 thì hoặc ôn lại các câu sai nhé."
+                  : "Chưa đạt 70%. Xem lại phần có câu sai ở trên, làm lại từng bài rồi thử kiểm tra lại nhé."}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <PrimaryBtn onClick={() => go({ name: "grammar" })}>
+                  Học tiếp: Ngữ pháp 12 thì
+                </PrimaryBtn>
+                <GhostBtn onClick={() => go({ name: "mistakes" })}>
+                  <RotateCcw size={16} /> Ôn lại lỗi sai
+                </GhostBtn>
+              </div>
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function FoundationPractice({
+  title,
+  desc,
+  exercises,
+  source,
+  onMistake,
+  onAttempt,
+}: {
+  title: string;
+  desc: string;
+  exercises: LessonExercise[];
+  source: string;
+  onMistake: ViewProps["onMistake"];
+  onAttempt: ViewProps["onAttempt"];
+}) {
+  const [results, setResults] = useState<Record<string, boolean>>({});
+  const recordedRef = useRef(false);
+  const done = exercises.filter((e) => e.id in results).length;
+  const correct = exercises.filter((e) => results[e.id]).length;
+  useEffect(() => {
+    if (done === exercises.length && exercises.length > 0 && !recordedRef.current) {
+      recordedRef.current = true;
+      onAttempt("foundation", source, correct, exercises.length);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [done, correct]);
+  return (
+    <Card>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 className="text-lg font-bold">{title}</h2>
+        <span className="text-sm text-[var(--dim)]">
+          Đã làm {done}/{exercises.length} · đúng {correct}
+        </span>
+      </div>
+      <p className="mt-1 leading-relaxed text-[var(--dim)]">{desc}</p>
+      <div className="mt-3">
+        <ProgressBar value={exercises.length ? (done / exercises.length) * 100 : 0} tone="green" />
+      </div>
+      <div className="mt-4 grid gap-3">
+        {exercises.map((ex, i) => (
+          <LessonExerciseBlock
+            key={ex.id}
+            ex={ex}
+            index={i}
+            source={source}
+            onResult={(id, ok) => setResults((r) => ({ ...r, [id]: ok }))}
+            onMistake={onMistake}
+          />
+        ))}
+      </div>
+      {done === exercises.length && (
+        <p role="status" className="mt-4 rounded-[var(--radius)] bg-[var(--accent-soft)] p-3.5 font-medium leading-relaxed">
+          Xong phần luyện này: đúng {correct}/{exercises.length} câu. Câu sai đã lưu vào Ôn lại lỗi sai.
+        </p>
+      )}
+    </Card>
+  );
+}
+
+function soundExercises(kind: "Nguyên âm" | "Phụ âm"): LessonExercise[] {
+  const sounds = SOUNDS.filter((s) => s.kind === kind);
+  return sounds.slice(0, 8).flatMap((s, i) => {
+    const words = s.example.split(",").map((w) => w.trim());
+    const target = words[0] ?? "";
+    const others = [sounds[(i + 1) % sounds.length], sounds[(i + 3) % sounds.length]]
+      .map((x) => x?.example.split(",")[0]?.trim() ?? "")
+      .filter((w) => w && w !== target);
+    const options = [target, ...others];
+    const rotate = i % options.length;
+    const rotated = [...options.slice(rotate), ...options.slice(0, rotate)];
+    if (!target || !IPA_AUDIO[target]) return [];
+    return [
+      {
+        id: `sound-${kind}-${s.symbol}`,
+        kind: "listen" as const,
+        label: "Nghe chọn từ",
+        prompt: `Nghe từ rồi chọn từ đúng. Gợi ý: từ này chứa âm ${s.symbol}.`,
+        audioKey: IPA_AUDIO[target],
+        options: rotated,
+        answer: rotated.indexOf(target),
+        correctText: target,
+        explain: `${target} chứa âm ${s.symbol}. ${s.tip}`,
+      },
+    ];
+  });
+}
+
+function pairExercises(): LessonExercise[] {
+  return MINIMAL_PAIRS.flatMap((pair, i) => {
+    const target = i % 2 === 0 ? pair.a : pair.b;
+    const options = i % 2 === 0 ? [pair.a, pair.b] : [pair.b, pair.a];
+    if (!IPA_AUDIO[target]) return [];
+    return [
+      {
+        id: `pair-${pair.a}-${pair.b}`,
+        kind: "listen" as const,
+        label: "Nghe phân biệt",
+        prompt: `Nghe rồi chọn từ đúng trong cặp ${pair.label}.`,
+        audioKey: IPA_AUDIO[target],
+        options,
+        answer: options.indexOf(target),
+        correctText: target,
+        explain: pair.tip,
+      },
+    ];
+  });
+}
+
+function basicWordExercises(): LessonExercise[] {
+  const pick = (word: string) => BASIC_WORDS.find((w) => w.word === word) ?? BASIC_WORDS[0]!;
+  const meaningOptions = (word: string) => {
+    const idx = BASIC_WORDS.findIndex((w) => w.word === word);
+    const opts = [0, 5, 9].map((off) => BASIC_WORDS[(idx + off) % BASIC_WORDS.length]?.meaning ?? "");
+    return opts;
+  };
+  const exercises: LessonExercise[] = [];
+  for (const word of ["work", "ready", "office", "important"]) {
+    const w = pick(word);
+    const options = meaningOptions(word);
+    exercises.push({
+      id: `basic-meaning-${word}`,
+      kind: "choice",
+      label: "Chọn nghĩa",
+      prompt: `“${w.word}” (${w.pos}) nghĩa là gì? Ví dụ: ${w.example}`,
+      options,
+      answer: 0,
+      correctText: w.meaning,
+      explain: `${w.word} = ${w.meaning}. ${w.example} — ${w.exampleVi}`,
+    });
+  }
+  for (const word of ["learn", "busy", "team"]) {
+    const w = pick(word);
+    const options = meaningOptions(word);
+    exercises.push({
+      id: `basic-listen-${word}`,
+      kind: "listen",
+      label: "Nghe chọn nghĩa",
+      prompt: "Nghe từ rồi chọn nghĩa đúng.",
+      audioKey: BASIC_AUDIO[word],
+      options,
+      answer: 0,
+      correctText: `${w.word} = ${w.meaning}`,
+      explain: `Từ vừa nghe là ${w.word} = ${w.meaning}. Ví dụ: ${w.example}`,
+    });
+  }
+  exercises.push(
+    {
+      id: "basic-fill-send",
+      kind: "fill",
+      label: "Điền từ",
+      prompt: "Please ___ me the file. (gửi)",
+      accept: ["send"],
+      correctText: "send",
+      explain: "send me the file = gửi file cho tôi.",
+    },
+    {
+      id: "basic-fill-meeting",
+      kind: "fill",
+      label: "Điền từ",
+      prompt: "The ___ starts at nine. (cuộc họp)",
+      accept: ["meeting"],
+      correctText: "meeting",
+      explain: "The meeting starts at nine = Cuộc họp bắt đầu lúc chín giờ.",
+    },
+    {
+      id: "basic-translate-ready",
+      kind: "translate",
+      label: "Dịch Việt → Anh",
+      prompt: "Video đã sẵn sàng.",
+      accept: ["The video is ready", "The video is ready."],
+      correctText: "The video is ready.",
+      explain: "S + be + tính từ: The video is ready.",
+    },
+  );
+  return exercises;
+}
+
 function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" | "consonants" | "pairs" | "ipa" | "patterns" | "words" }) {
   const { go, state, page } = props;
-  const [built, setBuilt] = useState<Record<string, string[]>>({});
-  const [checkedBuild, setCheckedBuild] = useState<Record<string, boolean>>({});
 
   return (
     <div className="grid gap-5">
@@ -2253,8 +2954,8 @@ function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" |
       {page === "hub" && (
         <nav className="grid gap-2.5" aria-label="Phần nền tảng">
           <NavCard title="Phát âm & bảng âm IPA" desc="Nguyên âm, phụ âm, cặp âm dễ nhầm, luyện phát âm" icon={<Volume2 size={20} />} bg="var(--sky)" onClick={() => go({ name: "foundation", page: "sounds" })} />
-          <NavCard title="Cấu trúc câu cơ bản" desc={`${SENTENCE_PATTERNS.length} mẫu câu nền, luyện ghép câu`} icon={<Shapes size={20} />} bg="var(--mint)" onClick={() => go({ name: "foundation", page: "patterns" })} />
-          <NavCard title="Từ vựng cơ bản" desc="16 từ nền dùng hằng ngày" icon={<BookOpen size={20} />} bg="var(--butter)" onClick={() => go({ name: "foundation", page: "words" })} />
+          <NavCard title="Cấu trúc câu cơ bản" desc={`${SENTENCE_SECTIONS.length} phần: giải thích kỹ, ví dụ có loa, bài tập từng phần + kiểm tra cuối bài`} icon={<Shapes size={20} />} bg="var(--mint)" onClick={() => go({ name: "foundation", page: "patterns" })} />
+          <NavCard title="Từ vựng cơ bản" desc="16 từ nền: loa từ + ví dụ, bài tập chọn nghĩa, nghe, điền từ, dịch" icon={<BookOpen size={20} />} bg="var(--butter)" onClick={() => go({ name: "foundation", page: "words" })} />
           <NavCard title="Bài giảng video" desc="Slide, giọng giảng, phụ đề song ngữ" icon={<Video size={20} />} bg="var(--lilac)" onClick={() => go({ name: "lectures" })} />
           <NavCard title="Lộ trình 2 cấp độ" desc="Cấp 1 → Cấp 2" icon={<GraduationCap size={20} />} bg="var(--mint)" onClick={() => go({ name: "levels" })} />
         </nav>
@@ -2263,7 +2964,7 @@ function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" |
         <nav className="grid gap-2.5" aria-label="Nhóm âm IPA">
           <NavCard title="Nguyên âm IPA" desc={`${SOUNDS.filter((x) => x.kind === "Nguyên âm").length} âm IPA, bấm loa nghe chậm 3 từ ví dụ`} icon={<Volume2 size={20} />} bg="var(--sky)" onClick={() => go({ name: "foundation", page: "vowels" })} />
           <NavCard title="Phụ âm IPA" desc={`${SOUNDS.filter((x) => x.kind === "Phụ âm").length} âm IPA, bấm loa nghe chậm 3 từ ví dụ`} icon={<Volume2 size={20} />} bg="var(--lilac)" onClick={() => go({ name: "foundation", page: "consonants" })} />
-          <NavCard title="Cặp âm dễ nhầm" desc={`${MINIMAL_PAIRS.length} cặp âm hay nhầm`} icon={<Ear size={20} />} bg="var(--butter)" onClick={() => go({ name: "foundation", page: "pairs" })} />
+          <NavCard title="Cặp âm dễ nhầm" desc={`${MINIMAL_PAIRS.length} cặp âm hay nhầm, nghe phân biệt chấm ngay`} icon={<Ear size={20} />} bg="var(--butter)" onClick={() => go({ name: "foundation", page: "pairs" })} />
           <NavCard title="Luyện phát âm IPA" desc="Nghe, đọc theo và chấm % giống âm mẫu" icon={<Mic size={20} />} bg="var(--mint)" onClick={() => go({ name: "foundation", page: "ipa" })} />
         </nav>
       )}
@@ -2272,6 +2973,11 @@ function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" |
         <>
           <Card>
             <h2 className="mb-1 text-lg font-bold">Bảng âm IPA quan trọng</h2>
+            <p className="mb-4 leading-relaxed text-[var(--dim)]">
+              IPA là bảng ký hiệu âm: mỗi ký hiệu là một âm cố định, không phụ thuộc cách viết.
+              Học từng âm theo 3 bước: bấm Nghe âm để nghe 3 từ ví dụ, bấm từng từ để nghe riêng,
+              đọc theo và chú ý khẩu hình ở dòng gợi ý. Học xong làm ngay phần Nghe chọn từ bên dưới.
+            </p>
             
             <div className="grid gap-3">
               {([page === "vowels" ? "Nguyên âm" : "Phụ âm"] as const).map((kind) => {
@@ -2323,11 +3029,24 @@ function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" |
               })}
             </div>
           </Card>
+          <FoundationPractice
+            title="Bài tập ngay: nghe chọn từ"
+            desc="Nghe từng từ và chọn đúng từ vừa nghe. Chấm ngay kèm giải thích khẩu hình; câu sai lưu vào Ôn lại lỗi sai."
+            exercises={soundExercises(page === "vowels" ? "Nguyên âm" : "Phụ âm")}
+            source={page === "vowels" ? "IPA: nguyên âm" : "IPA: phụ âm"}
+            onMistake={props.onMistake}
+            onAttempt={props.onAttempt}
+          />
         </>
       )}
       {page === "pairs" && (
         <>
           <Card>
+            <h2 className="mb-1 text-lg font-bold">Cặp âm dễ nhầm</h2>
+            <p className="mb-4 leading-relaxed text-[var(--dim)]">
+              Mỗi cặp chỉ khác nhau một âm. Bấm Nghe so sánh để nghe hai từ liên tiếp, đọc theo và
+              để ý khẩu hình ở dòng gợi ý, rồi làm phần Nghe phân biệt bên dưới để kiểm tra tai.
+            </p>
             
             <div className="grid gap-2.5 sm:grid-cols-2">
               {MINIMAL_PAIRS.map((pair) => (
@@ -2361,105 +3080,60 @@ function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" |
               ))}
             </div>
           </Card>
+          <FoundationPractice
+            title="Bài tập ngay: nghe phân biệt cặp âm"
+            desc="Mỗi câu nghe một từ trong cặp dễ nhầm rồi chọn đúng từ đó. Sai thì đọc lại gợi ý khẩu hình và nghe so sánh ở thẻ phía trên."
+            exercises={pairExercises()}
+            source="IPA: cặp âm dễ nhầm"
+            onMistake={props.onMistake}
+            onAttempt={props.onAttempt}
+          />
         </>
       )}
       {page === "ipa" && <IpaPractice {...props} />}
 
-      {page === "patterns" && (
-        <div className="grid gap-4">
-          {SENTENCE_PATTERNS.map((p) => {
-            const chosen = built[p.id] ?? [];
-            const remaining = p.build.words.filter((w) => !chosen.includes(w));
-            const sentence = chosen.join(" ") + (chosen.length ? "." : "");
-            const isChecked = checkedBuild[p.id] ?? false;
-            const correct = sentence === p.build.answer;
-            return (
-              <Card key={p.id}>
-                <h3 className="font-bold text-[var(--accent-strong)]">{p.pattern}</h3>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">{p.vi}</p>
-                <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3">
-                  <span className="font-medium">{p.example}</span>
-                  <span className="block text-sm text-[var(--dim)]">{p.exampleVi}</span>
-                </p>
-                <p className="mb-2 mt-4 text-sm font-semibold">Luyện ghép câu: bấm các mảnh theo đúng thứ tự</p>
-                <div
-                  className="flex min-h-12 flex-wrap items-center gap-2 rounded-[var(--radius)] border border-dashed border-[var(--border)] p-2.5"
-                  aria-label="Câu đang ghép"
-                >
-                  {chosen.length === 0 && <span className="px-1 text-sm text-[var(--dim)]">Câu của bạn sẽ hiện ở đây</span>}
-                  {chosen.map((w, i) => (
-                    <button
-                      key={`${w}-${i}`}
-                      type="button"
-                      aria-label={`Bỏ mảnh ${w}`}
-                      onClick={() => {
-                        setBuilt((b) => ({ ...b, [p.id]: chosen.filter((_, j) => j !== i) }));
-                        setCheckedBuild((c) => ({ ...c, [p.id]: false }));
-                      }}
-                      className="min-h-11 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3 py-1.5 font-medium text-[var(--accent-strong)]"
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {remaining.map((w) => (
-                    <button
-                      key={w}
-                      type="button"
-                      aria-label={`Thêm mảnh ${w}`}
-                      onClick={() => setBuilt((b) => ({ ...b, [p.id]: [...chosen, w] }))}
-                      className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:border-[var(--accent)]"
-                    >
-                      {w}
-                    </button>
-                  ))}
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-2">
-                  <PrimaryBtn
-                    disabled={chosen.length !== p.build.words.length}
-                    onClick={() => setCheckedBuild((c) => ({ ...c, [p.id]: true }))}
-                  >
-                    Kiểm tra
-                  </PrimaryBtn>
-                  <GhostBtn
-                    onClick={() => {
-                      setBuilt((b) => ({ ...b, [p.id]: [] }));
-                      setCheckedBuild((c) => ({ ...c, [p.id]: false }));
-                    }}
-                  >
-                    Làm lại
-                  </GhostBtn>
-                  {isChecked && (
-                    <p role="status" className={`text-sm font-semibold ${correct ? "text-[var(--green)]" : "text-[var(--red)]"}`}>
-                      {correct ? "Đúng rồi." : `Chưa đúng. Câu chuẩn: ${p.build.answer}`}
-                    </p>
-                  )}
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      {page === "patterns" && <SentencePatternsLesson {...props} />}
 
       {page === "words" && (
-        <Card>
-          <h2 className="mb-1 text-lg font-bold">Từ vựng cơ bản cho công việc</h2>
-          <p className="mb-4 text-sm text-[var(--dim)]">16 từ nền dùng hằng ngày; từ nâng cao hơn nằm ở mục Từ vựng TOEIC.</p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {BASIC_WORDS.map((w) => (
-              <div key={w.word} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
-                <p>
-                  <span className="font-bold">{w.word}</span>{" "}
-                  <span className="text-sm italic text-[var(--dim)]">({w.pos})</span>{" "}
-                  <span className="text-[var(--accent-strong)]">{w.meaning}</span>
-                </p>
-                <p className="mt-1 text-sm">{w.example}</p>
-                <p className="text-sm text-[var(--dim)]">{w.exampleVi}</p>
-              </div>
-            ))}
-          </div>
-        </Card>
+        <>
+          <Card>
+            <h2 className="mb-1 text-lg font-bold">Từ vựng cơ bản cho công việc</h2>
+            <p className="mb-4 leading-relaxed text-[var(--dim)]">
+              16 từ nền dùng hằng ngày. Học mỗi từ theo thứ tự: nghe từ, nghe câu ví dụ, đọc theo,
+              rồi tự đặt một câu của mình. Từ nâng cao hơn nằm ở mục Từ vựng. Học xong làm ngay
+              phần bài tập bên dưới: chọn nghĩa, nghe chọn nghĩa, điền từ và dịch.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {BASIC_WORDS.map((w) => (
+                <div key={w.word} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="min-w-0">
+                      <span className="font-bold">{w.word}</span>{" "}
+                      <span className="text-sm italic text-[var(--dim)]">({w.pos})</span>{" "}
+                      <span className="text-[var(--accent-strong)]">{w.meaning}</span>
+                    </p>
+                    <ExampleAudioButton src={BASIC_AUDIO[w.word]} label={`từ ${w.word}`} />
+                  </div>
+                  <div className="mt-2 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-[15px] leading-relaxed">{w.example}</p>
+                      <p className="text-sm text-[var(--dim)]">{w.exampleVi}</p>
+                    </div>
+                    <ExampleAudioButton src={BASIC_EXAMPLE_AUDIO[w.word]} label={w.example} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <FoundationPractice
+            title="Bài tập ngay: 16 từ cơ bản"
+            desc="Chọn nghĩa, nghe chọn nghĩa, điền từ vào câu và dịch Việt sang Anh. Chấm ngay kèm giải thích; câu sai lưu vào Ôn lại lỗi sai."
+            exercises={basicWordExercises()}
+            source="Từ vựng cơ bản"
+            onMistake={props.onMistake}
+            onAttempt={props.onAttempt}
+          />
+        </>
       )}
 
       {page === "hub" && (
@@ -2566,16 +3240,28 @@ function TenseView(props: ViewProps & { tenseId: string }) {
   const next = TENSES[idx + 1];
   const prog = lessonMap(state).get(`tense-${tense.id}`);
   const [answers, setAnswers] = useState<(number | null)[]>(tense.practice.map(() => null));
-  const [checked, setChecked] = useState(false);
+  const recordedRef = useRef(false);
 
   useEffect(() => {
     setAnswers(tense.practice.map(() => null));
-    setChecked(false);
+    recordedRef.current = false;
     if (prog?.status !== "done") onLesson(`tense-${tense.id}`, "in_progress", prog?.score ?? null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tense.id]);
 
   const score = tense.practice.filter((q, i) => answers[i] === q.answer).length;
+  const answeredCount = answers.filter((a) => a !== null).length;
+  const allAnswered = answeredCount === tense.practice.length;
+
+  useEffect(() => {
+    if (allAnswered && !recordedRef.current) {
+      recordedRef.current = true;
+      const pct = Math.round((score / tense.practice.length) * 100);
+      onLesson(`tense-${tense.id}`, score === tense.practice.length ? "done" : "in_progress", pct);
+      onAttempt("grammar", `${tense.en} — luyện tập`, score, tense.practice.length);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allAnswered, score]);
 
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
@@ -2587,6 +3273,32 @@ function TenseView(props: ViewProps & { tenseId: string }) {
       <p>
         <span className="rounded-full bg-[var(--butter)] px-3 py-1 text-xs font-bold text-[var(--amber)]">{CEFR_LABEL[TENSE_LEVEL[tense.id] ?? "B1"]}</span>
       </p>
+
+      <Card>
+        <h2 className="mb-2 text-lg font-bold">Khi nào dùng thì này?</h2>
+        <p className="leading-relaxed">{tense.use}</p>
+        <p className="mt-2.5 leading-relaxed text-[var(--dim)]">
+          Cách học: đọc công thức khẳng định/phủ định/câu hỏi ở thẻ dưới, nghe ví dụ và đọc theo,
+          xem lỗi hay sai, rồi làm ngay phần luyện tập — chọn đáp án là chấm và giải thích tại chỗ.
+          Xong thì dịch Việt → Anh để tự đặt câu bằng thì này.
+        </p>
+        {(prev || next) && (
+          <div className="mt-3.5 grid gap-2 sm:grid-cols-2">
+            {prev && (
+              <div className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 leading-relaxed">
+                <p className="text-sm font-semibold text-[var(--dim)]">So với bài trước · {prev.en}</p>
+                <p className="mt-0.5 text-[15px]">{prev.use}</p>
+              </div>
+            )}
+            {next && (
+              <div className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 leading-relaxed">
+                <p className="text-sm font-semibold text-[var(--dim)]">Bài tiếp theo · {next.en}</p>
+                <p className="mt-0.5 text-[15px]">{next.use}</p>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
 
       <Card>
         <h2 className="mb-3 text-lg font-bold">Cấu trúc câu</h2>
@@ -2603,9 +3315,9 @@ function TenseView(props: ViewProps & { tenseId: string }) {
           ))}
         </div>
         <p className="mt-3.5 rounded-[var(--radius)] bg-[var(--accent-soft)] p-3.5 leading-relaxed">
-          <strong>Điểm chung:</strong> {tense.common}
+          {tense.common}
         </p>
-        <p className="mb-2 mt-4 text-sm font-semibold">Từ dấu hiệu</p>
+        <p className="mb-2 mt-4 text-sm font-semibold">Từ dấu hiệu — thấy các từ này trong câu là nghĩ tới thì này trước</p>
         <div className="flex flex-wrap gap-1.5">
           {tense.signals.map((s) => (
             <span key={s} className="rounded-full bg-[var(--surface-alt)] px-3 py-1 text-sm font-medium">{s}</span>
@@ -2614,12 +3326,15 @@ function TenseView(props: ViewProps & { tenseId: string }) {
       </Card>
 
       <Card>
-        <h2 className="mb-3 text-lg font-bold">Ví dụ</h2>
+        <h2 className="mb-3 text-lg font-bold">Ví dụ — bấm loa nghe rồi đọc theo</h2>
         <div className="grid gap-2.5">
           {tense.examples.map((ex) => (
-            <div key={ex.en} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
-              <p className="font-medium leading-relaxed">{ex.en}</p>
-              <p className="mt-0.5 text-sm text-[var(--dim)]">{ex.vi}</p>
+            <div key={ex.en} className="flex items-start justify-between gap-3 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
+              <div className="min-w-0">
+                <p className="font-medium leading-relaxed">{ex.en}</p>
+                <p className="mt-0.5 text-[15px] text-[var(--dim)]">{ex.vi}</p>
+              </div>
+              <ExampleAudioButton src={TENSE_EXAMPLE_AUDIO[ex.en]} label={ex.en} />
             </div>
           ))}
         </div>
@@ -2634,7 +3349,13 @@ function TenseView(props: ViewProps & { tenseId: string }) {
       </Card>
 
       <Card>
-        <h2 className="mb-1 text-lg font-bold">Luyện tập nhanh</h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-lg font-bold">Bài tập ngay sau ví dụ</h2>
+          <span className="text-sm text-[var(--dim)]">Đã làm {answeredCount}/{tense.practice.length} · đúng {score}</span>
+        </div>
+        <p className="mb-3 mt-1 text-sm leading-relaxed text-[var(--dim)]">
+          Chọn đáp án là chấm ngay kèm giải thích vì sao đúng/sai. Câu sai tự lưu vào Ôn lại lỗi sai.
+        </p>
 
         <div className="grid gap-3">
           {tense.practice.map((q, i) => (
@@ -2643,39 +3364,28 @@ function TenseView(props: ViewProps & { tenseId: string }) {
               mcq={q}
               index={i}
               selected={answers[i] ?? null}
-              checked={checked}
+              checked={answers[i] !== null}
               speakable
               mistakeSource={`Ngữ pháp: ${tense.vi}`}
               existingMistake={state.mistakes.some((m) => m.question === q.q)}
-              onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
+              onSelect={(v) => {
+                if (answers[i] !== null) return;
+                setAnswers((a) => a.map((x, j) => (j === i ? v : x)));
+                if (v !== q.answer) {
+                  onMistake({
+                    source: tense.en,
+                    question: q.q,
+                    correctAnswer: q.options[q.answer] ?? "",
+                    userAnswer: q.options[v] ?? "",
+                    explain: q.explain,
+                  });
+                }
+              }}
             />
           ))}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-2">
-          {!checked ? (
-            <PrimaryBtn
-              disabled={answers.some((a) => a === null)}
-              onClick={() => {
-                setChecked(true);
-                const pct = Math.round((score / tense.practice.length) * 100);
-                onLesson(`tense-${tense.id}`, score === tense.practice.length ? "done" : "in_progress", pct);
-                onAttempt("grammar", `${tense.en} — luyện tập`, score, tense.practice.length);
-                tense.practice.forEach((q, i) => {
-                  if (answers[i] !== q.answer) {
-                    onMistake({
-                      source: tense.en,
-                      question: q.q,
-                      correctAnswer: q.options[q.answer] ?? "",
-                      userAnswer: answers[i] != null ? (q.options[answers[i]!] ?? "") : "(chưa chọn)",
-                      explain: q.explain,
-                    });
-                  }
-                });
-              }}
-            >
-              Kiểm tra đáp án
-            </PrimaryBtn>
-          ) : (
+          {allAnswered ? (
             <>
               <p role="status" className="font-semibold">
                 Đúng {score}/{tense.practice.length} câu.
@@ -2684,12 +3394,14 @@ function TenseView(props: ViewProps & { tenseId: string }) {
               <GhostBtn
                 onClick={() => {
                   setAnswers(tense.practice.map(() => null));
-                  setChecked(false);
+                  recordedRef.current = false;
                 }}
               >
                 <RotateCcw size={16} /> Làm lại
               </GhostBtn>
             </>
+          ) : (
+            <p className="text-sm text-[var(--dim)]">Làm hết {tense.practice.length} câu để ghi điểm bài này.</p>
           )}
           <GhostBtn onClick={() => go({ name: "translate", tenseId: tense.id })}>
             <MessageSquareText size={16} /> Dịch Việt → Anh thì này
@@ -5681,7 +6393,7 @@ function ChaptersView(props: ViewProps & { unitIdParam?: string; scope?: "lr" | 
       <div className="mx-auto grid w-full max-w-[760px] gap-4">
         <PageHead crumb={unit.chapter} title={unit.title} sub={unit.vi} />
         {unit.themeNotes && (
-          <HelpDetails label="Theme Notes">
+          <HelpDetails label="Giải thích kỹ theo chủ đề" defaultOpen>
           <div className="grid gap-3">
             {unit.themeNotes.map((note) => (
               <Card key={note.title}>
@@ -5700,16 +6412,21 @@ function ChaptersView(props: ViewProps & { unitIdParam?: string; scope?: "lr" | 
           </HelpDetails>
         )}
         {unit.grammarLesson && (
-          <HelpDetails label="Grammar Notes">
+          <HelpDetails label="Giải thích kỹ: công thức, ví dụ có loa, bẫy hay gặp" defaultOpen>
           <div className="grid gap-3">
             {unit.grammarLesson.notes.map((note) => (
               <Card key={note.point}>
                 <p className="font-semibold leading-relaxed">{note.point}</p>
                 <p className="mt-2 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3.5 py-2.5 font-medium text-[var(--accent-strong)]">{note.structure}</p>
-                <p className="mt-2.5 leading-relaxed">
-                  {note.example} <span className="text-[var(--dim)]">— {note.exampleVi}</span>
+                <div className="mt-2.5 flex items-start justify-between gap-3">
+                  <p className="min-w-0 leading-relaxed">
+                    {note.example} <span className="text-[var(--dim)]">— {note.exampleVi}</span>
+                  </p>
+                  <ExampleAudioButton src={GRAMMAR_EXAMPLE_AUDIO[note.example]} label={note.example} />
+                </div>
+                <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--amber-soft)] p-3 text-[15px] leading-relaxed">
+                  <strong>Bẫy hay gặp:</strong> {note.trap}
                 </p>
-                <p className="mt-1.5 text-sm leading-relaxed text-[var(--amber)]">Bẫy hay gặp: {note.trap}</p>
               </Card>
             ))}
           </div>
