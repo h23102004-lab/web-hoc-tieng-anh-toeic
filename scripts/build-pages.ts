@@ -41,7 +41,10 @@ const stubSdk = {
         export function createActionClient() {
           return new Proxy({}, { get: () => async () => { throw new Error("Bản tĩnh không có server"); } });
         }
-        export function actionFields() { return { recordMistake:{userAnswer:{}}, gradeTranslation:{student:{}}, addTodo:{title:{},note:{}}, gradeWriting:{student:{}} }; }
+        const fieldsProxy = new Proxy({}, {
+          get: (_t, prop) => (prop === Symbol.toPrimitive ? () => "" : fieldsProxy),
+        });
+        export function actionFields() { return fieldsProxy; }
       `,
       loader: "js",
     }));

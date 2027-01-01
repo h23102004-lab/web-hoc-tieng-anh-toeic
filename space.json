@@ -1,7 +1,7 @@
 {
-  "description": "Web học tiếng Anh tự học, luyện TOEIC, ngữ pháp từng thì, từ vựng, flashcards, nghe chép chính tả và dịch Việt sang Anh.",
+  "description": "EngNote — English Notebook: sổ tay tự học tiếng Anh với từ vựng, flashcards, nghe chép chính tả, ngữ pháp từng thì và dịch Việt sang Anh.",
   "entry": "client/dist/index.html",
-  "name": "Web học tiếng Anh",
+  "name": "EngNote",
   "platformVersion": 33,
   "runtime": "typescript",
   "slug": "web-hoc-tieng-anh"

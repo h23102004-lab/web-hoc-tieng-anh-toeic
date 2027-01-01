@@ -5,10 +5,11 @@ import * as schema from "./schema";
 const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
 // Tiến độ học là dữ liệu riêng của chủ web. Theo hợp đồng nền tảng, lượt gọi
-// không có ctx.viewer là việc của chính chủ web (Muse của chủ chạy thay/task
-// từ trang của chủ); người được chia sẻ hoặc khách qua link đều có ctx.viewer
-// với isOwner=false và bị chặn ở đây. Đăng nhập Google ở giao diện chỉ là hồ
-// sơ hiển thị, không thay quyền này.
+// không có ctx.viewer là việc của chính chủ web (trang của chủ/Muse của chủ
+// chạy thay); người được chia sẻ hoặc khách qua link đều có ctx.viewer với
+// isOwner=false và bị chặn ở đây. Kiểm chứng audit 01/01/2027: trang của chủ
+// tải với ctx.viewer=null, khóa chặt isOwner làm getState lỗi 500 và trang
+// không dùng được. Đăng nhập Google ở giao diện chỉ là hồ sơ hiển thị.
 function requireOwner(ctx: Ctx) {
   if (ctx.viewer && !ctx.viewer.isOwner) {
     throw new Error("Tiến độ học chỉ dành cho chủ web.");

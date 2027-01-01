@@ -20,6 +20,7 @@ import {
   Library,
   MessageSquareText,
   Mic,
+  MoreVertical,
   PenLine,
   Play,
   Pause,
@@ -39,6 +40,7 @@ import {
   Upload,
   Video,
   Volume2,
+  VolumeX,
   X,
   Plus,
   Pencil,
@@ -53,7 +55,7 @@ import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
 import { AnkiPanel, MistakeCardButton, TappableText, WordLookupProvider } from "./wordTools";
-import { GoogleAccountCard } from "./googleAuth";
+import { GoogleAccountCard, GoogleAccountMenu } from "./googleAuth";
 import { BASIC_AUDIO } from "./audioMap";
 import { VOCAB_AUDIO } from "./vocabAudio";
 import { IPA_AUDIO } from "./ipaAudio";
@@ -238,7 +240,7 @@ function StatusIcon({ done, started }: { done: boolean; started?: boolean }) {
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <section
-      className={`paper-card notebook-card cute-shadow min-w-0 border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 ${className}`}
+      className={`paper-card notebook-card cute-shadow min-w-0 border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-[18px] ${className}`}
     >
       {children}
     </section>
@@ -262,7 +264,7 @@ function PrimaryBtn({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
-      className="btn-pop inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
+      className="btn-pop inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2 text-base font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
     >
       {children}
     </button>
@@ -286,7 +288,7 @@ function GhostBtn({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
-      className="btn-pop-soft inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-bold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
+      className="btn-pop-soft inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-2 text-base font-semibold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
     >
       {children}
     </button>
@@ -317,10 +319,10 @@ function NavCard({
     <button
       type="button"
       onClick={onClick}
-      className="paper-card-alt notebook-card btn-pop-soft cute-shadow relative flex min-h-16 w-full min-w-0 items-center gap-3 overflow-hidden border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left transition hover:border-[var(--accent)]"
+      className="paper-card-alt notebook-card btn-pop-soft cute-shadow relative flex min-h-16 w-full min-w-0 items-center gap-3 overflow-hidden border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 text-left transition hover:border-[var(--accent)]"
     >
       {art ? (
-        <img src={art} alt={artAlt ?? ""} width={56} height={56} loading="lazy" className="art-frame h-14 w-14 shrink-0" />
+        <img src={art} alt={artAlt ?? ""} width={50} height={50} loading="lazy" className="art-frame h-[50px] w-[50px] shrink-0" />
       ) : icon ? (
         <span
           style={{ background: bg ?? "var(--accent-soft)" }}
@@ -330,7 +332,7 @@ function NavCard({
         </span>
       ) : null}
       <span className="min-w-0 flex-1">
-        <span className="line-clamp-2 block font-bold leading-snug">{title}</span>
+        <span className="line-clamp-2 block text-[16.5px] font-bold leading-snug">{title}</span>
         {desc && <span className="line-clamp-1 mt-0.5 block text-sm leading-snug text-[var(--dim)]">{desc}</span>}
       </span>
       {meta && <span className="shrink-0 text-sm font-bold text-[var(--accent-strong)]">{meta}</span>}
@@ -373,6 +375,10 @@ const VOICE_REPEAT_OPTIONS: [number, string][] = [
   [10, "10 lần"],
   [0, "Vô tận ∞"],
 ];
+const fmtAudioTime = (s: number) => {
+  if (!Number.isFinite(s) || s < 0) return "0:00";
+  return `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+};
 const voiceRepeatLabel = (n: number) =>
   VOICE_REPEAT_OPTIONS.find(([v]) => v === n)?.[1] ?? `${n} lần`;
 
@@ -1125,43 +1131,42 @@ export function App() {
   const navGroups: { title?: string; items: NavItem[] }[] = [
     {
       items: [
-        { label: "Trang chính", icon: <Home size={18} />, view: { name: "home" }, match: (v) => v.name === "home" },
+        { label: "Trang chính", icon: <Home size={19} />, view: { name: "home" }, match: (v) => v.name === "home" },
       ],
     },
     {
       title: "Học hôm nay",
       items: [
-        { label: "Flashcards", icon: <Layers size={18} />, view: { name: "flashcards" }, match: (v) => v.name === "flashcards" },
-        { label: "Dictation", icon: <Volume2 size={18} />, view: { name: "dictation" }, match: (v) => v.name === "dictation" },
-        { label: "Việc cần học", icon: <CalendarCheck size={18} />, view: { name: "todo" }, match: (v) => v.name === "todo" },
+        { label: "Flashcards", icon: <Layers size={19} />, view: { name: "flashcards" }, match: (v) => v.name === "flashcards" },
+        { label: "Dictation", icon: <Volume2 size={19} />, view: { name: "dictation" }, match: (v) => v.name === "dictation" },
+        { label: "Việc cần học", icon: <CalendarCheck size={19} />, view: { name: "todo" }, match: (v) => v.name === "todo" },
       ],
     },
     {
       title: "Luyện TOEIC",
       items: [
-        { label: "Luyện tập", icon: <ClipboardList size={18} />, view: { name: "practice" }, match: (v) => v.name === "practice" || v.name === "part" || v.name === "chapters" },
-        { label: "Luyện đề", icon: <Timer size={18} />, view: { name: "mock" }, match: (v) => v.name === "mock" },
-        { label: "Ôn lỗi sai", icon: <RotateCcw size={18} />, view: { name: "mistakes" }, match: (v) => v.name === "mistakes" },
+        { label: "Luyện tập", icon: <ClipboardList size={19} />, view: { name: "practice" }, match: (v) => v.name === "practice" || v.name === "part" || v.name === "chapters" },
+        { label: "Luyện đề", icon: <Timer size={19} />, view: { name: "mock" }, match: (v) => v.name === "mock" },
+        { label: "Ôn lỗi sai", icon: <RotateCcw size={19} />, view: { name: "mistakes" }, match: (v) => v.name === "mistakes" },
       ],
     },
     {
       title: "Kiến thức",
       items: [
-        { label: "Lộ trình & Nền tảng", icon: <GraduationCap size={18} />, view: { name: "levels" }, match: (v) => v.name === "levels" || v.name === "foundation" || v.name === "lectures" },
-        { label: "Từ vựng", icon: <BookOpen size={18} />, view: { name: "vocab" }, match: (v) => v.name === "vocab" || v.name === "vocabModes" || v.name === "vocabDictation" },
-        { label: "Ngữ pháp & Dịch", icon: <Library size={18} />, view: { name: "grammar" }, match: (v) => v.name === "grammar" || v.name === "tense" || v.name === "translate" },
-        { label: "4 kỹ năng", icon: <Headphones size={18} />, view: { name: "skills" }, match: (v) => v.name === "skills" || v.name === "speakingPractice" },
+        { label: "Lộ trình & Nền tảng", icon: <GraduationCap size={19} />, view: { name: "levels" }, match: (v) => v.name === "levels" || v.name === "foundation" || v.name === "lectures" },
+        { label: "Từ vựng", icon: <BookOpen size={19} />, view: { name: "vocab" }, match: (v) => v.name === "vocab" || v.name === "vocabModes" || v.name === "vocabDictation" },
+        { label: "Ngữ pháp & Dịch", icon: <Library size={19} />, view: { name: "grammar" }, match: (v) => v.name === "grammar" || v.name === "tense" || v.name === "translate" },
+        { label: "4 kỹ năng", icon: <Headphones size={19} />, view: { name: "skills" }, match: (v) => v.name === "skills" || v.name === "speakingPractice" },
       ],
     },
   ];
   const settingsItem: NavItem = {
     label: "Cài đặt",
-    icon: <Settings size={18} />,
+    icon: <Settings size={19} />,
     view: { name: "settings" },
     match: (v) => v.name === "settings",
   };
-  const TAB_TINTS = ["var(--accent-soft)", "var(--butter)", "var(--accent-soft)", "var(--lilac)"];
-  const navButton = (item: NavItem, idx = 0) => {
+  const navButton = (item: NavItem) => {
     const active = item.match(view);
     return (
       <button
@@ -1169,74 +1174,62 @@ export function App() {
         type="button"
         aria-current={active ? "page" : undefined}
         onClick={() => goTop(item.view)}
-        style={active ? { background: TAB_TINTS[idx % TAB_TINTS.length] } : undefined}
-        className={`index-tab flex min-h-[38px] w-full items-center gap-2 px-3 py-1 text-left text-sm font-semibold leading-tight transition ${
+        className={`flex h-10 min-h-10 w-full items-center gap-2.5 rounded-full px-3 text-left text-[16.5px] leading-none transition ${
           active
-            ? "border-[1.5px] border-[var(--border)] font-bold text-[var(--accent-strong)] shadow-[0_2px_0_rgba(71,105,170,0.14)]"
-            : "border-[1.5px] border-transparent text-[var(--text)] hover:bg-[var(--surface)]"
+            ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-strong)]"
+            : "font-medium text-[var(--text)] hover:bg-[var(--surface-alt)]"
         }`}
       >
-        <span className={active ? "text-[var(--accent-strong)]" : "text-[var(--dim)]"}>{item.icon}</span>
-        <span className="min-w-0 flex-1 whitespace-normal break-words">{item.label}</span>
-        {active && <HeartSticker size={14} />}
+        <span className={`flex shrink-0 ${active ? "text-[var(--accent-strong)]" : "text-[var(--accent-strong)] opacity-70"}`}>{item.icon}</span>
+        <span className="min-w-0 flex-1 truncate">{item.label}</span>
       </button>
     );
   };
   const sidebar = (
-    <nav aria-label="Điều hướng khóa học" className="flex h-full flex-col gap-0.5 overflow-y-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-      <div className="paper-card notebook-card washi washi-left cute-shadow mt-1 border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-2.5 pt-3.5">
-        <div className="flex items-center gap-2.5">
-          <button type="button" onClick={() => goTop({ name: "home" })} className="shrink-0" aria-label="Về trang chính học tiếng Anh">
-            <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây vẫy tay" width={48} height={48} className="art-frame h-12 w-12" />
-          </button>
-          <div className="min-w-0">
-            <p className="whitespace-nowrap text-[15px] font-bold leading-tight">Sổ học TOEIC</p>
-            <p className="mt-0.5 text-xs font-semibold text-[var(--dim)]">TOEIC từ nền tảng</p>
-          </div>
+    <nav aria-label="Điều hướng khóa học" className="flex h-full flex-col px-3 py-2.5">
+      <div className="flex shrink-0 items-center gap-2.5 px-1 pb-2">
+        <button type="button" onClick={() => goTop({ name: "home" })} className="flex h-10 min-h-10 w-10 shrink-0 items-center justify-center" aria-label="Về trang chính EngNote">
+          <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây vẫy tay" width={38} height={38} className="h-[38px] w-[38px] rounded-[12px] border border-[var(--border)] object-cover" />
+        </button>
+        <div className="min-w-0 flex-1 leading-none">
+          <p className="whitespace-nowrap text-[18px] font-bold leading-tight">EngNote</p>
+          <p className="truncate text-[12.5px] font-normal leading-tight text-[var(--dim)]">English Notebook</p>
         </div>
-        {state && (
-          <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-bold">
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--butter)] px-2.5 py-1 text-[var(--amber)]">
-              <Flame size={13} /> {calcStreak(state.activity, todaySaigon())} ngày
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sky)] px-2.5 py-1 text-[var(--accent-strong)]">
-              <Layers size={13} /> {state.activity.find((a) => a.day === todaySaigon())?.cardsReviewed ?? 0}/{state.dailyGoal} thẻ
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--lilac)] px-2.5 py-1 text-[var(--coral)]">
-              <BookOpen size={13} /> {fmtNum(state.flashcards.filter((c) => c.known).length)} từ thuộc
-            </span>
-          </div>
-        )}
+        <GoogleAccountMenu compact onOpenSettings={() => goTop({ name: "settings" })} />
       </div>
-      {navGroups.map((group, gi) => (
-        <div key={group.title ?? `g${gi}`}>
-          {group.title && (
-            <p className="index-label flex w-fit items-center gap-1.5 px-3 py-0.5 text-xs font-bold text-[var(--accent-strong)]"><HeartSticker size={11} /> {group.title}</p>
-          )}
-          <div className="grid gap-0.5">{group.items.map((item, i) => navButton(item, gi * 3 + i))}</div>
-        </div>
-      ))}
-      <div className="mt-auto shrink-0 border-t border-dashed border-[var(--border)] pt-2">{navButton(settingsItem, 3)}</div>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain border-t border-[var(--border)] pt-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {navGroups.map((group, gi) => (
+          <div key={group.title ?? `g${gi}`}>
+            {group.title && (
+              <p className="px-3 pb-0.5 pt-2 text-[13px] font-medium uppercase leading-tight tracking-[0.04em] text-[var(--dim)]">{group.title}</p>
+            )}
+            <div className="grid gap-px">{group.items.map((item) => navButton(item))}</div>
+          </div>
+        ))}
+        <div className="mt-1.5 border-t border-[var(--border)] pt-1.5">{navButton(settingsItem)}</div>
+      </div>
     </nav>
   );
-
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
       <div className="mx-auto flex w-full max-w-[1260px] items-start gap-5 px-3 py-3 sm:px-5 lg:max-w-none lg:p-0">
-        <aside className="sidebar-paper sticky top-0 hidden h-[100dvh] w-[264px] shrink-0 self-start overflow-hidden border-r-[1.5px] border-[var(--border)] bg-[var(--sidebar)] lg:block">
+        <aside className="sidebar-paper sticky top-0 hidden h-[100dvh] w-[256px] shrink-0 self-start overflow-hidden border-r border-[var(--border)] bg-[var(--sidebar)] lg:block">
           {sidebar}
         </aside>
 
-        <main className="notebook-page min-w-0 flex-1 px-3.5 pb-32 pt-4 sm:px-6 lg:my-5 lg:mr-5 lg:pb-10 lg:pt-6"><div className="mx-auto w-full max-w-[960px]">
+        <main className="notebook-page min-w-0 flex-1 px-3.5 pb-32 pt-4 sm:px-5 lg:my-4 lg:mr-4 lg:pb-8 lg:pt-5"><div className="mx-auto w-full max-w-[1000px]">
           <div className="mb-3 flex h-[52px] items-center gap-2 lg:hidden">
             <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây vẫy tay" width={44} height={44} className="art-frame h-11 w-11 shrink-0 rounded-full" />
-            <p className="font-bold leading-tight">Học tiếng Anh</p>
+            <p className="leading-tight"><span className="block text-[17px] font-semibold">EngNote</span><span className="block text-xs font-semibold text-[var(--dim)]">English Notebook</span></p>
             {state && (
-              <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[var(--amber-soft)] px-3 py-1.5 text-sm font-semibold text-[var(--amber)]">
+              <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[var(--amber-soft)] px-2.5 py-1.5 text-sm font-semibold text-[var(--amber)]">
                 <Flame size={16} /> {calcStreak(state.activity, todaySaigon())} ngày
               </span>
             )}
+            <span className={state ? "shrink-0" : "ml-auto shrink-0"}>
+              <GoogleAccountMenu onOpenSettings={() => goTop({ name: "settings" })} />
+            </span>
           </div>
 
           {stateQuery.isPending && (
@@ -1336,7 +1329,7 @@ export function App() {
               onClick={() => goTop(item.view)}
               className="flex min-h-16 min-w-0 items-center justify-center px-0.5 py-1.5"
             >
-              <span className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 py-1 text-[10px] font-bold leading-none whitespace-nowrap ${
+              <span className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[11.5px] font-bold leading-none whitespace-nowrap ${
                 item.active ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "font-semibold text-[var(--dim)]"
               }`}>
                 {item.icon}
@@ -1350,7 +1343,7 @@ export function App() {
             onClick={() => setMoreSheet((v) => !v)}
             className="flex min-h-16 min-w-0 items-center justify-center px-0.5 py-1.5"
           >
-            <span className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 py-1 text-[10px] font-bold leading-none whitespace-nowrap ${
+            <span className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-[11.5px] font-bold leading-none whitespace-nowrap ${
               moreSheet || ["levels", "foundation", "lectures", "vocab", "vocabModes", "vocabDictation", "grammar", "tense", "translate", "skills", "speakingPractice", "todo", "settings"].includes(view.name)
                 ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
                 : "font-semibold text-[var(--dim)]"
@@ -1486,8 +1479,8 @@ function PageHead({
   return (
     <header className="mb-1 flex items-start gap-3">
       <div className="min-w-0 flex-1">
-        <h1 className="notebook-title text-[22px] font-bold leading-tight sm:text-[26px]">{title}</h1>
-        {sub && <p className="line-clamp-2 mt-1 text-sm leading-relaxed text-[var(--dim)]">{sub}</p>}
+        <h1 className="notebook-title text-[24px] font-bold leading-tight sm:text-[28px]">{title}</h1>
+        {sub && <p className="line-clamp-2 mt-1 text-[15px] leading-relaxed text-[var(--dim)]">{sub}</p>}
       </div>
       {art ? (
         <img src={art} alt={artAlt ?? ""} width={84} height={84} className="art-frame h-[72px] w-[72px] shrink-0 sm:h-[84px] sm:w-[84px]" />
@@ -1639,7 +1632,7 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
   ];
 
   return (
-    <div className="grid gap-5">
+    <div className="grid gap-4">
       <PageHead
         art={page === "plan" ? cuteGirlHeadphones : page === "roadmap" ? cuteBoyWave : page === "progress" ? cuteGirlFlower : undefined}
         artAlt={page === "plan" ? "Cô bé tóc mây vàng đeo tai nghe" : page === "roadmap" ? "Cậu bé tóc mây xanh vẫy tay" : "Cô bé tóc mây vàng cầm hoa"}
@@ -1648,36 +1641,35 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
       />
 
       {page === "hub" && (<>
-      <div className="grid grid-cols-2 gap-3 pt-1" aria-label="Thống kê học hôm nay">
-        <div className="paper-card cute-shadow border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
-          <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--accent-strong)]">
-            <BookOpen size={16} /> Từ đã học
+      <div className="grid grid-cols-2 gap-3" aria-label="Thống kê học hôm nay">
+        <div className="paper-card cute-shadow border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[15px] font-medium text-[var(--accent-strong)]">
+            <BookOpen size={17} /> Từ đã học
           </p>
-          <p className="mt-1 text-2xl font-bold">{fmtNum(knownCount)}<span className="text-base font-semibold text-[var(--dim)]">/{fmtNum(VOCAB.length)} từ</span></p>
+          <p className="mt-0.5 text-[26px] font-bold leading-tight">{fmtNum(knownCount)}<span className="text-base font-semibold text-[var(--dim)]">/{fmtNum(VOCAB.length)} từ</span></p>
         </div>
-        <div className="paper-card-alt cute-shadow border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
-          <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--amber)]">
-            <Layers size={16} /> Thẻ đã ôn
+        <div className="paper-card-alt cute-shadow border border-[var(--border)] bg-[var(--surface)] px-4 py-3">
+          <p className="flex items-center gap-1.5 text-[15px] font-medium text-[var(--amber)]">
+            <Layers size={17} /> Thẻ đã ôn
           </p>
-          <p className="mt-1 text-2xl font-bold">
+          <p className="mt-0.5 text-[26px] font-bold leading-tight">
             {state.activity.reduce((n, a) => n + a.cardsReviewed, 0)}
             <span className="text-base font-semibold text-[var(--dim)]"> thẻ</span>
           </p>
         </div>
       </div>
-      <GoogleAccountCard compact />
       </>)}
       {(page === "hub" || page === "plan") && (<>
-        <Card className="washi overflow-hidden !p-0">
+        <Card className="overflow-hidden !p-0">
           <div className="grid sm:grid-cols-[1.02fr_0.98fr] sm:items-stretch">
-            <div className="min-w-0 p-5 sm:p-7">
-              <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--teal)]">
-                <HeartSticker size={14} /> {state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp bài đang dở"}
+            <div className="min-w-0 p-5 sm:p-6">
+              <p className="flex items-center gap-1.5 text-[15px] font-semibold text-[var(--teal)]">
+                <HeartSticker size={15} /> {state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp bài đang dở"}
               </p>
-              <h2 className="mt-1 text-xl font-bold leading-snug sm:text-2xl">
+              <h2 className="mt-1 text-[22px] font-bold leading-snug sm:text-[26px]">
                 {foundationDone ? `${nextTense.en} — ${nextTense.vi}` : "Nền tảng cơ bản: phát âm & cấu trúc câu"}
               </h2>
-              <p className="line-clamp-2 mt-1.5 leading-relaxed text-[var(--dim)]">
+              <p className="line-clamp-2 mt-1.5 text-[16px] leading-relaxed text-[var(--dim)]">
                 {foundationDone
                   ? nextTense.common
                   : "Bảng âm IPA, 6 mẫu cấu trúc câu và từ vựng cơ bản trước khi vào từng thì."}
@@ -1685,7 +1677,7 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
               <button
                 type="button"
                 onClick={() => (foundationDone ? go({ name: "tense", id: nextTense.id }) : go({ name: "foundation" }))}
-                className="btn-pop mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
+                className="btn-pop mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2 text-base font-semibold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
               >
                 <Play size={18} /> {state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp"}
               </button>
@@ -1695,23 +1687,23 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
               alt="Cô bé váy xanh và cậu bé đeo tai nghe học cùng nhau bên bàn nhỏ"
               width={920}
               height={690}
-              className="h-60 w-full object-cover object-center sm:h-full sm:min-h-[250px]"
+              className="h-52 w-full object-cover object-center sm:h-full sm:min-h-[216px]"
             />
           </div>
         </Card>
       {page === "hub" && (
         <div className="grid gap-2.5">
           <div className="flex flex-wrap gap-2" aria-label="Nhiệm vụ hôm nay">
-            <button type="button" onClick={() => go({ name: "flashcards" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--sky)] px-3.5 py-2 text-sm font-bold text-[var(--accent-strong)]">
+            <button type="button" onClick={() => go({ name: "flashcards" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--sky)] px-3.5 py-2 text-[15px] font-semibold text-[var(--accent-strong)]">
               <Layers size={15} /> Thẻ hôm nay {todayCards}/{state.dailyGoal}
             </button>
-            <button type="button" onClick={() => go({ name: "flashcards" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--butter)] px-3.5 py-2 text-sm font-bold text-[var(--amber)]">
+            <button type="button" onClick={() => go({ name: "flashcards" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--butter)] px-3.5 py-2 text-[15px] font-semibold text-[var(--amber)]">
               <BookOpen size={15} /> {dueCount} từ đến hạn
             </button>
-            <button type="button" onClick={() => go({ name: "mistakes" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--lilac)] px-3.5 py-2 text-sm font-bold text-[var(--coral)]">
+            <button type="button" onClick={() => go({ name: "mistakes" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--lilac)] px-3.5 py-2 text-[15px] font-semibold text-[var(--coral)]">
               <RotateCcw size={15} /> {openMistakes} lỗi chờ ôn
             </button>
-            <span className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--dim)]">
+            <span className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-[15px] font-semibold text-[var(--dim)]">
               <Flame size={15} className="text-[var(--coral)]" /> Streak {streak} ngày
             </span>
           </div>
@@ -1727,13 +1719,13 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
       )}
       <Card>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="flex items-center gap-2 text-lg font-bold">
+          <h2 className="flex items-center gap-2 text-[19px] font-bold">
             <HeartSticker /> Từ vựng hôm nay
           </h2>
           <GhostBtn onClick={() => go({ name: "flashcards" })}>Ôn flashcards</GhostBtn>
         </div>
         
-        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        <ul className="mt-2 grid gap-1 sm:grid-cols-2">
           {[
             ...VOCAB.filter((w) => {
               const c = cardMapHome.get(w.id);
@@ -1746,13 +1738,13 @@ function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "p
             .map((w) => (
               <li
                 key={w.id}
-                className="flex items-center gap-3 border-b-2 border-dashed border-[var(--border)] px-1.5 py-2.5"
+                className="flex items-center gap-3 border-b border-dashed border-[var(--border)] px-1.5 py-2"
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block font-bold">
+                  <span className="block text-[17px] font-bold">
                     {w.word} <span className="text-sm font-semibold text-[var(--dim)]">{w.ipa}</span>
                   </span>
-                  <span className="block text-sm leading-snug text-[var(--dim)]">{w.meaning}</span>
+                  <span className="block text-[15px] leading-snug text-[var(--dim)]">{w.meaning}</span>
                 </span>
                 <VoiceIconButton label={`Nghe từ ${w.word}`} wordId={w.id} />
               </li>
@@ -4788,7 +4780,7 @@ function TodoView({ go, state, showToast, page }: ViewProps & { page: "list" | "
       <div><PrimaryBtn onClick={() => { setEditingId(null); setTitle(""); setNote(""); setDueTime(""); setPriority("normal"); setLinkValue(""); setFormError(""); go({ name: "todo", page: "form" }); }}><Plus size={17} /> Thêm việc</PrimaryBtn></div>
 
       {(overdueTodos.length > 0 || dueToday > 0) && (
-        <p className="w-fit rounded-full bg-[var(--amber-soft)] px-3.5 py-2 text-sm font-bold text-[var(--amber)]">
+        <p className="w-fit rounded-full bg-[var(--amber-soft)] px-3.5 py-2 text-[15px] font-semibold text-[var(--amber)]">
           {overdueTodos.length > 0 ? `${overdueTodos.length} quá hạn` : ""}{overdueTodos.length > 0 && dueToday > 0 ? " · " : ""}{dueToday > 0 ? `${dueToday} đến hạn hôm nay` : ""}
         </p>
       )}
@@ -5940,6 +5932,7 @@ function DictationReadAloud({ label }: { label: string }) {
 function DictationItemPractice({
   item,
   speed,
+  onSpeed,
   label,
   mode,
   repeatCount,
@@ -5955,6 +5948,7 @@ function DictationItemPractice({
 }: {
   item: DictationItem;
   speed: number;
+  onSpeed?: (n: number) => void;
   label: string;
   mode: DictationPracticeMode;
   repeatCount: number; // 1, 2, 3, 5, 10 lần; 0 = lặp vô tận
@@ -5981,6 +5975,37 @@ function DictationItemPractice({
   const [showFullAnswer, setShowFullAnswer] = useState(false);
   const [fixedWords, setFixedWords] = useState<Set<string>>(new Set());
   const [playsLeft, setPlaysLeft] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const playerRef = useRef<HTMLDivElement | null>(null);
+  const rateRef = useRef(speed);
+  useEffect(() => {
+    setPlaying(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setMenuOpen(false);
+    rateRef.current = speed;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [item.id]);
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (playerRef.current && !playerRef.current.contains(e.target as Node)) setMenuOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [menuOpen]);
   const [micListening, setMicListening] = useState(false);
   const [micError, setMicError] = useState("");
   const micRef = useRef<{ stop: () => void } | null>(null);
@@ -6011,10 +6036,53 @@ function DictationItemPractice({
     if (!audio) return;
     remainingRef.current = repeatCount === 0 ? Number.POSITIVE_INFINITY : repeatCount;
     setPlaysLeft(repeatCount);
+    rateRef.current = rate;
     audio.loop = repeatCount === 0;
     audio.playbackRate = rate;
     audio.currentTime = 0;
+    setCurrentTime(0);
     void audio.play().catch(() => setError("Chưa phát được voice, bấm Nghe lại."));
+  };
+
+  const togglePlay = () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (playing) {
+      audio.pause();
+      return;
+    }
+    if (remainingRef.current <= 0) {
+      remainingRef.current = repeatCount === 0 ? Number.POSITIVE_INFINITY : repeatCount;
+      setPlaysLeft(repeatCount);
+      audio.currentTime = 0;
+    }
+    rateRef.current = speed;
+    audio.loop = repeatCount === 0;
+    audio.playbackRate = speed;
+    void audio.play().catch(() => setError("Chưa phát được voice, bấm Nghe lại."));
+  };
+
+  const seek = (value: number) => {
+    const audio = audioRef.current;
+    setCurrentTime(value);
+    if (audio) audio.currentTime = value;
+  };
+
+  const changeVolume = (value: number) => {
+    setVolume(value);
+    setMuted(value === 0);
+    const audio = audioRef.current;
+    if (audio) {
+      audio.volume = value;
+      audio.muted = value === 0;
+    }
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    setMuted(next);
+    const audio = audioRef.current;
+    if (audio) audio.muted = next;
   };
 
   const check = () => {
@@ -6117,66 +6185,194 @@ function DictationItemPractice({
     }
   };
 
+  const hintButton = (
+    <GhostBtn
+      disabled={hint >= 3}
+      onClick={() => setHint((h) => Math.min(3, h + 1))}
+      ariaLabel={`Xem gợi ý ${Math.min(3, hint + 1)} cho ${label}`}
+    >
+      <Lightbulb size={16} /> Gợi ý {hint}/3
+    </GhostBtn>
+  );
+
   return (
     <div>
-      {!compact && (
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1.5 text-sm font-semibold">
-          <Headphones size={16} className="text-[var(--accent)]" /> {label}
-        </span>
-        <TopicLevelTags topic={item.topic ?? "Công việc & văn phòng"} level={(item.level as Cefr) ?? "B1"} />
+        {!compact && (
+          <>
+            <span className="flex items-center gap-1.5 text-sm font-semibold">
+              <Headphones size={16} className="text-[var(--accent)]" /> {label}
+            </span>
+            <TopicLevelTags topic={item.topic ?? "Công việc & văn phòng"} level={(item.level as Cefr) ?? "B1"} />
+          </>
+        )}
         {marked && (
           <span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">
             Đã đánh dấu ôn lại
           </span>
         )}
+        <span className="ml-auto">{hintButton}</span>
       </div>
-      )}
-      {compact && marked && (
-        <p className="mb-2"><span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">Đã đánh dấu ôn lại</span></p>
-      )}
-      <audio
-        ref={audioRef}
-        key={item.id}
-        controls
-        preload="metadata"
-        src={item.audio}
-        loop={repeatCount === 0}
-        className="w-full"
-        aria-label={`Audio ${label}`}
-        onPlay={(e) => {
-          e.currentTarget.playbackRate = speed;
-          if (remainingRef.current <= 0) remainingRef.current = repeatCount === 0 ? Number.POSITIVE_INFINITY : repeatCount;
-        }}
-        onEnded={(e) => {
-          if (repeatCount === 0) return;
-          remainingRef.current -= 1;
-          setPlaysLeft(Math.max(0, remainingRef.current));
-          if (remainingRef.current > 0) {
-            e.currentTarget.currentTime = 0;
-            void e.currentTarget.play();
-          }
-        }}
-      />
+      <div ref={playerRef} className="relative">
+        <div className="flex items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--accent-soft)] py-1.5 pl-1.5 pr-1 sm:gap-2 sm:pl-2">
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={playing ? `Tạm dừng audio ${label}` : `Phát audio ${label}`}
+            className="btn-pop flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[var(--on-accent)]"
+          >
+            {playing ? <Pause size={19} aria-hidden /> : <Play size={19} aria-hidden />}
+          </button>
+          <span className="shrink-0 text-[13px] font-semibold tabular-nums text-[var(--accent-strong)] sm:text-sm" aria-label={`Đã phát ${fmtAudioTime(currentTime)} trên ${fmtAudioTime(duration)}`}>
+            {fmtAudioTime(currentTime)} / {fmtAudioTime(duration)}
+          </span>
+          <input
+            type="range"
+            min={0}
+            max={duration > 0 ? duration : 0}
+            step={0.1}
+            value={Math.min(currentTime, duration > 0 ? duration : currentTime)}
+            onChange={(e) => seek(Number(e.target.value))}
+            aria-label={`Tua audio ${label}`}
+            className="h-11 min-w-[52px] flex-1 cursor-pointer accent-[var(--accent)]"
+          />
+          <button
+            type="button"
+            onClick={toggleMute}
+            aria-label={muted ? "Bật tiếng" : "Tắt tiếng"}
+            aria-pressed={muted}
+            className="hidden h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--accent-strong)] hover:bg-[var(--surface)] min-[420px]:flex"
+          >
+            {muted ? <VolumeX size={19} aria-hidden /> : <Volume2 size={19} aria-hidden />}
+          </button>
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            aria-label="Mở menu nghe lại, lặp voice và tốc độ phát"
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
+            className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--accent-strong)] hover:bg-[var(--surface)] ${menuOpen ? "bg-[var(--surface)]" : ""}`}
+          >
+            <MoreVertical size={20} aria-hidden />
+          </button>
+        </div>
+        {menuOpen && (
+          <div
+            role="menu"
+            aria-label="Tùy chọn phát audio"
+            className="cute-shadow-lift absolute right-0 top-full z-30 mt-2 w-[268px] max-w-[calc(100vw-3rem)] rounded-[20px] border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-2.5"
+          >
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setMenuOpen(false); play(speed); }}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-3 py-2 text-left font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+            >
+              <Volume2 size={17} className="text-[var(--accent-strong)]" aria-hidden /> Nghe lại
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => { setMenuOpen(false); play(0.75); }}
+              className="flex min-h-11 w-full items-center gap-2.5 rounded-[14px] px-3 py-2 text-left font-bold text-[var(--text)] hover:bg-[var(--surface-alt)]"
+            >
+              <RotateCcw size={17} className="text-[var(--accent-strong)]" aria-hidden /> Nghe chậm 0.75x
+            </button>
+            <p className="mt-1.5 flex items-center gap-1.5 px-3 text-sm font-bold text-[var(--dim)]">
+              <Repeat size={15} aria-hidden /> Lặp voice
+            </p>
+            <div className="mt-1 flex flex-wrap gap-1.5 px-1" aria-label="Chọn số lần lặp voice">
+              {VOICE_REPEAT_OPTIONS.map(([n, text]) => (
+                <button
+                  key={n}
+                  type="button"
+                  aria-pressed={repeatCount === n}
+                  aria-label={`Lặp voice ${text.toLowerCase()}`}
+                  onClick={() => {
+                    onRepeatCount(n);
+                    remainingRef.current = n === 0 ? Number.POSITIVE_INFINITY : n;
+                    setPlaysLeft(n);
+                    if (audioRef.current) audioRef.current.loop = n === 0;
+                    setMenuOpen(false);
+                  }}
+                  className={`min-h-11 rounded-full border-2 px-3 py-1.5 text-sm font-bold transition ${repeatCount === n ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]"}`}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+            <p className="mt-2.5 px-3 text-sm font-bold text-[var(--dim)]">Tốc độ phát</p>
+            <div className="mt-1 flex flex-wrap gap-1.5 px-1" aria-label="Chọn tốc độ phát">
+              {[0.75, 0.9, 1, 1.15, 1.3].map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  aria-pressed={speed === s}
+                  aria-label={`Tốc độ phát ${s}x`}
+                  onClick={() => {
+                    onSpeed?.(s);
+                    rateRef.current = s;
+                    if (audioRef.current) audioRef.current.playbackRate = s;
+                    setMenuOpen(false);
+                  }}
+                  className={`min-h-11 rounded-full border-2 px-3 py-1.5 text-sm font-bold transition ${speed === s ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]"}`}
+                >
+                  {s}x
+                </button>
+              ))}
+            </div>
+            <label className="mt-2.5 flex items-center gap-2 px-3 text-sm font-bold text-[var(--dim)]">
+              {muted ? <VolumeX size={16} aria-hidden /> : <Volume2 size={16} aria-hidden />}
+              Âm lượng
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={muted ? 0 : volume}
+                onChange={(e) => changeVolume(Number(e.target.value))}
+                aria-label="Âm lượng audio"
+                className="h-11 min-w-0 flex-1 cursor-pointer accent-[var(--accent)]"
+              />
+            </label>
+          </div>
+        )}
+        <audio
+          ref={audioRef}
+          key={item.id}
+          preload="metadata"
+          src={item.audio}
+          loop={repeatCount === 0}
+          className="hidden"
+          aria-label={`Audio ${label}`}
+          onPlay={(e) => {
+            setPlaying(true);
+            e.currentTarget.playbackRate = rateRef.current;
+            if (remainingRef.current <= 0) remainingRef.current = repeatCount === 0 ? Number.POSITIVE_INFINITY : repeatCount;
+          }}
+          onPause={() => setPlaying(false)}
+          onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+          onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 0)}
+          onDurationChange={(e) => setDuration(e.currentTarget.duration || 0)}
+          onEnded={(e) => {
+            if (repeatCount === 0) return;
+            remainingRef.current -= 1;
+            setPlaysLeft(Math.max(0, remainingRef.current));
+            if (remainingRef.current > 0) {
+              e.currentTarget.currentTime = 0;
+              void e.currentTarget.play();
+            } else {
+              setPlaying(false);
+            }
+          }}
+        />
+      </div>
       {showTranscript && (
         <p className="mt-2 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3.5 py-2.5 leading-relaxed">
           <strong>Transcript:</strong> <TappableText text={item.text} />
           <span className="block text-sm text-[var(--dim)]">{item.meaning}</span>
         </p>
       )}
-      <div className="mt-2.5 flex flex-wrap gap-2">
-        <GhostBtn onClick={() => play(speed)}>
-          <Volume2 size={16} /> Nghe lại
-        </GhostBtn>
-        <VoiceRepeatSelect value={repeatCount} onChange={onRepeatCount} />
-        <GhostBtn
-          disabled={hint >= 3}
-          onClick={() => setHint((h) => Math.min(3, h + 1))}
-          ariaLabel={`Xem gợi ý ${Math.min(3, hint + 1)} cho ${label}`}
-        >
-          <Lightbulb size={16} /> Gợi ý {hint}/3
-        </GhostBtn>
-      </div>
       {playsLeft > 0 && repeatCount !== 1 && (
         <span role="status" className="sr-only">Còn {playsLeft} lượt phát</span>
       )}
@@ -6794,6 +6990,7 @@ function DictationView({ go, state, onLesson, onAttempt, onMistake, showToast, p
 
   const itemProps = {
     speed,
+    onSpeed: setSpeed,
     mode: practiceMode,
     repeatCount,
     onRepeatCount: setRepeatCount,
@@ -6858,7 +7055,7 @@ function DictationView({ go, state, onLesson, onAttempt, onMistake, showToast, p
                 >
                   <ListeningTopicArt cat={cat} />
                   <span className="min-w-0 flex-1">
-                    <span className="block font-bold leading-snug">{cat.title}</span>
+                    <span className="block text-[16.5px] font-bold leading-snug">{cat.title}</span>
                     <span className="mt-1 block text-sm text-[var(--dim)]">Levels: {listeningLevelsLabel(catLessons)}</span>
                     <span className="block text-sm text-[var(--dim)]">{fmtNum(catLessons.length)} lessons · {fmtNum(parts)} parts</span>
                   </span>
@@ -7011,20 +7208,6 @@ function DictationView({ go, state, onLesson, onAttempt, onMistake, showToast, p
                 >
                   Tiếp <ChevronRight size={17} />
                 </GhostBtn>
-                <span className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-1" aria-label="Tốc độ phát">
-                  {[0.75, 0.9, 1, 1.15].map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      aria-pressed={speed === s}
-                      aria-label={`Tốc độ ${s}x`}
-                      onClick={() => setSpeed(s)}
-                      className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${speed === s ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--dim)] hover:text-[var(--accent-strong)]"}`}
-                    >
-                      {s}x
-                    </button>
-                  ))}
-                </span>
               </div>
               <DictationItemPractice
                 key={lessonPart.id}

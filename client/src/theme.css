@@ -20,15 +20,19 @@
 
 :root {
   color-scheme: light dark;
-  --bg: #e8f3ff;
+  --bg: #eef6ff;
   --surface: #ffffff;
   --surface-alt: #eef6ff;
-  --text: #24365e;
-  --dim: #5d6f94;
-  --sidebar: #f2f8ff;
+  --text: #1d2f55;
+  --dim: #475e87;
+  --sidebar: #fdfefe;
   --accent-edge: #1746b8;
   --border: #c9dcf5;
-  --paper-line: rgba(84,150,230,0.16);
+  --paper-line: rgba(84,150,230,0.10);
+  --caro-a: rgba(84,150,230,0.05);
+  --caro-b: rgba(167,139,250,0.04);
+  --caro-side-a: rgba(84,150,230,0.018);
+  --caro-side-b: rgba(167,139,250,0.014);
   --tape: rgba(255,220,120,0.65);
   --coral: #f45b4f;
   --teal: #15946b;
@@ -63,10 +67,14 @@
     --surface-alt: #2a3a5c;
     --text: #f4f8ff;
     --dim: #c9d6ee;
-    --sidebar: #1d2a44;
+    --sidebar: #1a2740;
     --accent-edge: #9dbdff;
     --border: #465a7d;
-    --paper-line: rgba(141, 177, 236, 0.18);
+    --paper-line: rgba(141, 177, 236, 0.12);
+    --caro-a: rgba(141,177,236,0.06);
+    --caro-b: rgba(167,139,250,0.045);
+    --caro-side-a: rgba(141,177,236,0.045);
+    --caro-side-b: rgba(167,139,250,0.035);
     --tape: rgba(255, 198, 92, 0.35);
     --coral: #ff8a66;
     --teal: #9dbdff;
@@ -160,11 +168,11 @@ img { max-width: 100%; }
    thẻ bo mềm bóng phẳng nhẹ, pill cobalt/đỏ cam, nhiều khoảng trống.
    Không binder/vòng còng, không washi, không confetti/sparkle. */
 body {
-  font-size: 15px;
+  font-size: 15.5px;
   line-height: 1.55;
   background-image:
-    repeating-linear-gradient(0deg, var(--paper-line) 0 18px, transparent 18px 36px),
-    repeating-linear-gradient(90deg, var(--paper-line) 0 18px, transparent 18px 36px);
+    repeating-linear-gradient(0deg, var(--caro-a) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(90deg, var(--caro-b) 0 18px, transparent 18px 36px);
   background-size: 36px 36px;
 }
 main { min-width: 0; }
@@ -178,8 +186,8 @@ audio::-webkit-media-controls-panel { background: var(--accent-soft); }
 details > summary { list-style: none; cursor: pointer; }
 details > summary::-webkit-details-marker { display: none; }
 
-.paper-card { border-radius: 24px 20px 25px 21px / 21px 25px 20px 24px; }
-.paper-card-alt { border-radius: 20px 25px 21px 24px / 24px 21px 25px 20px; }
+.paper-card { border-radius: 18px; }
+.paper-card-alt { border-radius: 18px; }
 .blob-icon { border-radius: 16px; }
 .art-frame {
   border: 1.5px solid var(--border);
@@ -190,13 +198,13 @@ details > summary::-webkit-details-marker { display: none; }
 }
 .sidebar-paper {
   background-image:
-    repeating-linear-gradient(0deg, var(--paper-line) 0 18px, transparent 18px 36px),
-    repeating-linear-gradient(90deg, var(--paper-line) 0 18px, transparent 18px 36px);
+    repeating-linear-gradient(0deg, var(--caro-side-a) 0 18px, transparent 18px 36px),
+    repeating-linear-gradient(90deg, var(--caro-side-b) 0 18px, transparent 18px 36px);
   background-size: 36px 36px;
 }
 .index-tab { border-radius: 999px; }
 .dashed-sep { border-top: 1.5px dashed var(--border); }
-svg.lucide { stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* Chất sổ tay rõ hơn, vẫn gọn: trang giấy kẻ ô mờ + lề đứt nét,
    thẻ giấy chỉ khâu, washi nhỏ ở thẻ quan trọng, tab mục lục pastel. */
@@ -215,11 +223,6 @@ svg.lucide { stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 }
 @media (min-width: 640px) { .notebook-page::before { left: 18px; } }
 .notebook-card { position: relative; }
-.notebook-card::after {
-  content: ""; position: absolute; inset: 5px; z-index: 1;
-  border: 1.5px dashed rgba(96, 130, 200, 0.24);
-  border-radius: inherit; pointer-events: none;
-}
 .washi { position: relative; }
 .washi::before {
   content: ""; position: absolute; top: 2px; left: 50%; z-index: 3;
@@ -231,22 +234,11 @@ svg.lucide { stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 }
 .notebook-title {
   display: inline-block; transform: rotate(-0.4deg);
-  text-decoration: underline wavy rgba(244, 91, 79, 0.50) 2px;
+  text-decoration: underline wavy rgba(244, 91, 79, 0.35) 1.5px;
   text-underline-offset: 6px;
 }
-.index-label {
-  margin: 0.35rem 0 0.15rem 0.25rem;
-  border: 1.5px solid var(--border);
-  border-radius: 999px 14px 14px 999px;
-  background: var(--butter);
-  box-shadow: 0 2px 0 rgba(71, 105, 170, 0.12);
-}
-.index-tab { border-radius: 999px 16px 16px 999px; }
+.index-tab { border-radius: 999px; }
 .sidebar-paper { position: relative; }
-.sidebar-paper::before {
-  content: ""; position: absolute; top: 14px; bottom: 14px; left: 10px; z-index: 1;
-  border-left: 2px dashed rgba(244, 114, 182, 0.30); pointer-events: none;
-}
 .sticker-progress {
   border-width: 1.5px;
   box-shadow: 0 2px 0 rgba(71, 105, 170, 0.14);
@@ -262,7 +254,7 @@ svg.lucide { stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
 /* Giấy trắng sáng: trang chính kẻ ngang như vở, sidebar/thẻ phụ caro xanh nhạt. */
 .paper-card-alt, .gingham-card {
   background-image:
-    repeating-linear-gradient(0deg, rgba(96, 165, 250, 0.09) 0 14px, transparent 14px 28px),
-    repeating-linear-gradient(90deg, rgba(167, 139, 250, 0.07) 0 14px, transparent 14px 28px);
+    repeating-linear-gradient(0deg, var(--caro-a) 0 14px, transparent 14px 28px),
+    repeating-linear-gradient(90deg, var(--caro-b) 0 14px, transparent 14px 28px);
 }
 .washi-left::before { background: rgba(255, 183, 213, 0.62); }
