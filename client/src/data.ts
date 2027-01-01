@@ -626,9 +626,73 @@ const TENSES_BASE: Tense[] = [
   },
 ];
 
-export const TENSES: Tense[] = TENSES_BASE.map((t) => ({
+// Bổ sung 02/01/2027: mỗi thì +6 câu nhận biết/vận dụng/sửa lỗi sinh từ chính
+// công thức, dấu hiệu, cách dùng và lỗi hay sai của thì đó (tổng 15 câu/thì
+// gồm 11 trắc nghiệm + 4 dịch), đáp án xoay vị trí để tránh đoán theo vị trí.
+function tenseReviewQuestions(t: Tense, idx: number): Mcq[] {
+  const others = TENSES_BASE.filter((x) => x.id !== t.id);
+  const pick = (n: number) => others[(idx * 3 + n * 5) % others.length]!;
+  const make = (q: string, correct: string, wrong: string[], explain: string, seed: number): Mcq => {
+    const options = [...wrong.slice(0, 3)];
+    const answer = seed % 4;
+    options.splice(answer, 0, correct);
+    return { q, options, answer, explain };
+  };
+  const signal = t.signals[0] ?? "";
+  const mistake = t.mistakes[0];
+  return [
+    make(
+      `Dấu hiệu “${signal}” thường báo thì nào?`,
+      `${t.en} (${t.vi})`,
+      [pick(1), pick(2), pick(3)].map((x) => `${x.en} (${x.vi})`),
+      `“${signal}” là dấu hiệu của ${t.en}. ${t.use}`,
+      idx,
+    ),
+    make(
+      `Công thức khẳng định của ${t.en} là gì?`,
+      t.formula.aff,
+      [pick(2).formula.aff, pick(4).formula.aff, pick(6).formula.aff],
+      `${t.en}: ${t.formula.aff}. ${t.common}`,
+      idx + 1,
+    ),
+    make(
+      `Công thức phủ định của ${t.en} là gì?`,
+      t.formula.neg,
+      [pick(3).formula.neg, pick(5).formula.neg, pick(7).formula.neg],
+      `${t.en} phủ định: ${t.formula.neg}.`,
+      idx + 2,
+    ),
+    make(
+      `Công thức câu hỏi của ${t.en} là gì?`,
+      t.formula.ques,
+      [pick(4).formula.ques, pick(6).formula.ques, pick(8).formula.ques],
+      `${t.en} hỏi: ${t.formula.ques}.`,
+      idx + 3,
+    ),
+    make(
+      `${t.en} dùng khi nào?`,
+      t.use,
+      [pick(5).use, pick(7).use, pick(9).use],
+      `${t.en}: ${t.use}`,
+      idx,
+    ),
+    ...(mistake
+      ? [
+          make(
+            `Câu nào đúng? (lỗi hay sai của ${t.en})`,
+            mistake.right,
+            [mistake.wrong, pick(6).examples[0]?.en ?? mistake.wrong, pick(8).examples[0]?.en ?? mistake.wrong],
+            mistake.note,
+            idx + 1,
+          ),
+        ]
+      : []),
+  ];
+}
+
+export const TENSES: Tense[] = TENSES_BASE.map((t, idx) => ({
   ...t,
-  practice: [...t.practice, ...(EXTRA_TENSE_PRACTICE[t.id] ?? [])],
+  practice: [...t.practice, ...(EXTRA_TENSE_PRACTICE[t.id] ?? []), ...tenseReviewQuestions(t, idx)],
   translations: [...t.translations, ...(EXTRA_TENSE_TRANSLATIONS[t.id] ?? [])],
 }));
 

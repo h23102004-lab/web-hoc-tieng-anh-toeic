@@ -23,8 +23,8 @@
   --bg: #eef6ff;
   --surface: #ffffff;
   --surface-alt: #eef6ff;
-  --text: #1d2f55;
-  --dim: #475e87;
+  --text: #2e344d;
+  --dim: #5f6884;
   --sidebar: #fdfefe;
   --accent-edge: #1746b8;
   --border: #c9dcf5;
@@ -50,7 +50,7 @@
   --lilac: #eadcff;
   --butter: #fff1a8;
   --sky: #d8ecff;
-  --radius: 22px;
+  --radius: 20px;
   --shadow-soft: 0 3px 0 rgba(71,105,170,0.14);
   --shadow-lift: 0 5px 0 rgba(71,105,170,0.17);
   --space-surface: var(--surface);
@@ -168,7 +168,7 @@ img { max-width: 100%; }
    thẻ bo mềm bóng phẳng nhẹ, pill cobalt/đỏ cam, nhiều khoảng trống.
    Không binder/vòng còng, không washi, không confetti/sparkle. */
 body {
-  font-size: 15.5px;
+  font-size: 15px;
   line-height: 1.55;
   background-image:
     repeating-linear-gradient(0deg, var(--caro-a) 0 18px, transparent 18px 36px),

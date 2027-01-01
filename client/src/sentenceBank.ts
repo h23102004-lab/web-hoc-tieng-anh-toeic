@@ -535,3 +535,162 @@ export const SENTENCE_FINAL_TEST: LessonExercise[] = [
   { id: "f11", kind: "choice", label: "Kiểm tra tổng hợp", prompt: "How ___ students are in your class?", options: ["much", "many", "long", "often"], answer: 1, correctText: "many", explain: "students đếm được → many." },
   { id: "f12", kind: "translate", label: "Kiểm tra tổng hợp", prompt: "Trước đây chúng tôi thường gặp nhau vào thứ Sáu.", accept: ["We used to meet on Fridays", "We used to meet every Friday", "We used to meet on Friday"], correctText: "We used to meet every Friday.", explain: "used to meet + thời gian." },
 ];
+
+// ---- Bổ sung 02/01/2027: đủ 9 khối/bài, 12 câu/phần (144 câu) + kiểm tra cuối 20 câu ----
+// Tỉ lệ mỗi phần xấp xỉ: nhận biết 20% · vận dụng 30% · sửa lỗi 15% · dịch 15% · nghe/viết 20%.
+export interface SectionMeta {
+  goal: string;
+  essence: string;
+  notUse: string[];
+  toeic: string[];
+}
+
+export const SECTION_META: Record<string, SectionMeta> = {
+  "svo": { goal: "Tự đặt 5 câu S+V+O đúng chia động từ.", essence: "Ai làm gì lên cái gì: động từ là trục, tân ngữ đứng ngay sau.", notUse: ["Không dùng khi chỉ nói trạng thái: She is busy (không She busy).", "Không chen trạng từ giữa V và O: She writes content well."], toeic: ["Part 5: chọn dạng động từ hợp chủ ngữ.", "Email công việc: I sent the file to the client."] },
+  "be-adj": { goal: "Nói trạng thái/nghề nghiệp không thiếu be, không thừa a/an.", essence: "Không hành động thì be làm cầu nối chủ ngữ với tính từ/danh từ.", notUse: ["Không đặt be trước động từ thường: She writes (không is writes).", "Không dùng a/an trước tính từ: She is busy."], toeic: ["Part 5: is/are + tính từ, phân biệt với động từ thường.", "Giới thiệu bản thân: I am a designer."] },
+  "adv-place-time": { goal: "Xếp đúng nơi chốn trước thời gian trong 5 câu tự đặt.", essence: "Tiếng Anh đi từ gần tới xa: việc gì → ở đâu → khi nào.", notUse: ["Không đảo thời gian lên trước nơi chốn ở cuối câu.", "Không đặt trạng từ chen giữa V và O."], toeic: ["Part 5/6: vị trí trạng từ trong câu.", "Lịch hẹn: We meet at the office at 9 a.m."] },
+  "there-is": { goal: "Nói có/không có vật ở một nơi, đúng is/are.", essence: "There là chủ ngữ giả; động từ chia theo danh từ phía sau.", notUse: ["Không dùng have thay there is khi nói sự tồn tại ở nơi chốn.", "Không dùng is với danh từ số nhiều."], toeic: ["Part 1/5: There are two chairs in the room.", "Mô tả văn phòng/phòng họp."] },
+  "question-negative": { goal: "Đặt câu hỏi/phủ định đúng do/does/did + động từ gốc.", essence: "Trợ động từ gánh thì và ngôi; động từ chính trở về dạng gốc.", notUse: ["Không chia động từ chính sau does/did: Does he work?", "Không thiếu trợ động từ: He doesn't work here."], toeic: ["Part 2: nghe hiểu câu hỏi do/does/did.", "Hỏi thông tin lịch họp, hạn nộp."] },
+  "want-need": { goal: "Nói muốn/cần làm gì với to V, phân biệt to V và V-ing.", essence: "want/need hướng tới việc chưa làm nên đi với to + động từ gốc.", notUse: ["Không dùng want + V-ing cho mong muốn của chủ ngữ.", "Không bỏ to: I need to send it."], toeic: ["Part 5: need to do, want to do.", "Đề xuất việc: We need to check the file."] },
+  "because": { goal: "Nối nguyên nhân–kết quả bằng because/because of đúng dạng.", essence: "because + mệnh đề; because of + cụm danh từ.", notUse: ["Không dùng because of trước mệnh đề có chủ ngữ–động từ.", "Không dùng so thay because khi nêu lý do."], toeic: ["Part 6: chọn liên từ nối ý.", "Giải thích chậm tiến độ trong email."] },
+  "can-could": { goal: "Nói khả năng bằng can, nhờ lịch sự bằng could you.", essence: "can = làm được; could you = nhờ vả mềm hơn, không phải quá khứ.", notUse: ["Không thêm to sau can/could: can swim.", "Không chia động từ sau can theo chủ ngữ."], toeic: ["Part 2: Could you…? là lời nhờ, không hỏi khả năng.", "Nhờ đồng nghiệp gửi file, dời lịch."] },
+  "comparative": { goal: "So sánh hơn đúng -er/more + than, không nhân đôi.", essence: "Tính từ ngắn thêm -er, dài dùng more; than mở vế so sánh.", notUse: ["Không dùng more + tính từ-er cùng lúc.", "Không thiếu than khi nêu đối tượng so sánh."], toeic: ["Part 5: cheaper/more useful than.", "So sánh giá, chất lượng dịch vụ."] },
+  "passive": { goal: "Đổi câu chủ động sang bị động đúng be + V3 theo thì.", essence: "Bị động đưa vật chịu tác động lên đầu; be chia thì, V3 giữ nguyên.", notUse: ["Không thiếu be: The file was sent.", "Không dùng V-ing/V2 thay V3 sau be."], toeic: ["Part 5/6: was sent, is cleaned, will be held.", "Thông báo: The meeting was postponed."] },
+  "how-much-many": { goal: "Hỏi giá/số lượng đúng much/many theo đếm được.", essence: "many + danh từ đếm được số nhiều; much + không đếm được/giá tiền.", notUse: ["Không dùng many với money/time dạng không đếm.", "Không dùng much với danh từ đếm được số nhiều."], toeic: ["Part 2/5: How much is it? How many people?", "Hỏi giá, số lượng hàng, số người tham dự."] },
+  "used-to": { goal: "Phân biệt used to + V và be used to + V-ing.", essence: "used to nhìn về quá khứ đã qua; be used to nói đã quen ở hiện tại.", notUse: ["Không dùng used to + V-ing.", "Không giữ d trong didn't use to."], toeic: ["Part 5: used to work vs is used to working.", "Kể thay đổi thói quen, công việc cũ."] },
+};
+
+const ex = (
+  id: string, kind: ExerciseKind, label: string, prompt: string,
+  extra: Partial<LessonExercise>, correctText: string, explain: string,
+): LessonExercise => ({ id, kind, label, prompt, ...extra, correctText, explain });
+const choice = (id: string, prompt: string, options: string[], answer: number, explain: string) =>
+  ex(id, "choice", "Nhận biết", prompt, { options, answer }, options[answer] ?? "", explain);
+const fill = (id: string, prompt: string, accept: string[], explain: string) =>
+  ex(id, "fill", "Vận dụng", prompt, { accept }, accept[0] ?? "", explain);
+const fix = (id: string, prompt: string, accept: string[], explain: string) =>
+  ex(id, "fix", "Sửa lỗi", prompt, { accept }, accept[0] ?? "", explain);
+const trans = (id: string, prompt: string, accept: string[], explain: string) =>
+  ex(id, "translate", "Dịch Việt → Anh", prompt, { accept }, accept[0] ?? "", explain);
+const build = (id: string, prompt: string, words: string[], correctText: string, explain: string) =>
+  ex(id, "build", "Viết câu", prompt, { words }, correctText, explain);
+const listen = (id: string, audioKey: string, options: string[], answer: number, explain: string) =>
+  ex(id, "listen", "Nghe chọn nghĩa", "Nghe câu rồi chọn nghĩa đúng.", { audioKey, options, answer }, options[answer] ?? "", explain);
+
+const EXTRA: Record<string, LessonExercise[]> = {
+  "svo": [
+    choice("s1x7", "Câu nào đúng?", ["She sends emails every day.", "She send emails every day.", "She is sends emails every day.", "She emails sends every day."], 0, "She + sends (thêm -s) + emails."),
+    choice("s1x8", "They ___ the new product.", ["likes", "like", "is like", "liking"], 1, "Chủ ngữ số nhiều they → like không thêm -s."),
+    fill("s1x9", "The client ___ the contract yesterday. (sign)", ["signed"], "yesterday → quá khứ signed."),
+    fix("s1x10", "Câu sai: “She content every day.” Viết lại câu đúng.", ["She writes content every day.", "She creates content every day."], "Câu thiếu động từ: thêm writes/creates."),
+    trans("s1x11", "Khách hàng thích sản phẩm này.", ["Customers like this product.", "The customer likes this product.", "Customers love this product."], "S + V + O: Customers + like + this product."),
+    build("s1x12", "Ghép câu: “Đội gửi báo cáo mỗi tuần.”", ["every week", "the report", "sends", "The team"], "The team sends the report every week.", "S + V + O + thời gian."),
+  ],
+  "be-adj": [
+    choice("s2x7", "Câu nào đúng?", ["She happy today.", "She is happy today.", "She is happiness today.", "She are happy today."], 1, "Tính từ happy cần be: is."),
+    choice("s2x8", "I ___ a student.", ["is", "are", "am", "be"], 2, "I luôn đi với am."),
+    fill("s2x9", "They ___ at home now. (be)", ["are"], "They → are."),
+    fix("s2x10", "Câu sai: “He is teacher.” Viết lại câu đúng.", ["He is a teacher."], "Danh từ nghề nghiệp số ít cần a."),
+    trans("s2x11", "Hôm nay tôi bận.", ["I am busy today.", "I'm busy today."], "I am + tính từ busy."),
+    listen("s2x12", "s2e1", ["Báo cáo đã sẵn sàng.", "Báo cáo đang được viết.", "Tôi sẵn sàng viết báo cáo."], 0, "The report is ready = báo cáo đã sẵn sàng."),
+  ],
+  "adv-place-time": [
+    choice("s3x7", "Câu nào đúng thứ tự?", ["We meet at 9 at the office.", "We meet at the office at 9.", "We at the office meet at 9.", "At the office we at 9 meet."], 1, "Nơi chốn at the office trước thời gian at 9."),
+    choice("s3x8", "She works ___ Monday.", ["at", "in", "on", "to"], 2, "Thứ trong tuần dùng on Monday."),
+    fill("s3x9", "The class starts ___ 7 p.m. (at/in/on)", ["at"], "Giờ cụ thể dùng at."),
+    fix("s3x10", "Câu sai: “I study in the evening at home.” Viết lại đúng thứ tự nơi chốn–thời gian.", ["I study at home in the evening."], "at home (nơi chốn) trước in the evening (thời gian)."),
+    trans("s3x11", "Chúng tôi họp ở văn phòng vào thứ Hai.", ["We meet at the office on Monday.", "We have a meeting at the office on Monday."], "Nơi chốn trước, thời gian sau."),
+    build("s3x12", "Ghép câu: “Cô ấy học ở thư viện buổi tối.”", ["in the evening", "at the library", "studies", "She"], "She studies at the library in the evening.", "S+V + nơi chốn + thời gian."),
+  ],
+  "there-is": [
+    choice("s4x7", "There ___ a meeting today.", ["are", "is", "have", "has"], 1, "a meeting số ít → is."),
+    choice("s4x8", "Câu nào đúng?", ["There is two chairs.", "There are two chairs.", "There have two chairs.", "It are two chairs."], 1, "two chairs số nhiều → are."),
+    fill("s4x9", "There ___ many people in the room. (is/are)", ["are"], "many people số nhiều → are."),
+    fix("s4x10", "Câu sai: “There is three problems.” Viết lại câu đúng.", ["There are three problems."], "three problems → are."),
+    trans("s4x11", "Có một chiếc bàn trong phòng.", ["There is a table in the room.", "There is one table in the room."], "There is + a table + nơi chốn."),
+    listen("s4x12", "s4e1", ["Có một cuộc họp lúc chín giờ.", "Cuộc họp ở đây lúc chín giờ.", "Họ họp lúc chín giờ."], 0, "There is a meeting at nine."),
+  ],
+  "question-negative": [
+    choice("s5x7", "___ he work here?", ["Does", "Do", "Is work", "Works"], 0, "He → Does + động từ gốc work."),
+    choice("s5x8", "She ___ like coffee.", ["don't", "doesn't", "isn't like", "not"], 1, "She → doesn't + động từ gốc."),
+    fill("s5x9", "___ you send the file yesterday? (Do/Did)", ["Did"], "yesterday → Did."),
+    fix("s5x10", "Câu sai: “Does she works here?” Viết lại câu đúng.", ["Does she work here?"], "Sau does, work về dạng gốc."),
+    trans("s5x11", "Bạn có làm việc ở đây không?", ["Do you work here?"], "Do you + động từ gốc?"),
+    build("s5x12", "Ghép câu hỏi: “Anh ấy có gửi email không?”", ["send", "he", "Does", "emails"], "Does he send emails?", "Does + S + động từ gốc + O?"),
+  ],
+  "want-need": [
+    choice("s6x7", "I want ___ English.", ["learn", "to learn", "learning to", "learns"], 1, "want + to V."),
+    choice("s6x8", "She needs ___ the file now.", ["send", "to send", "sends", "sent"], 1, "need + to V."),
+    fill("s6x9", "We need ___ check the report. (to/for)", ["to"], "need to check."),
+    fix("s6x10", "Câu sai: “I want go home.” Viết lại câu đúng.", ["I want to go home."], "Thiếu to sau want."),
+    trans("s6x11", "Tôi cần gửi email này ngay.", ["I need to send this email now."], "need to send + tân ngữ + now."),
+    listen("s6x12", "s6e2", ["Cô ấy muốn học tiếng Anh.", "Cô ấy đang học tiếng Anh.", "Cô ấy cần học tiếng Anh."], 0, "wants to learn = muốn học."),
+    build("s6x13", "Ghép câu: “Chúng tôi cần kiểm tra file.”", ["the file", "to check", "need", "We"], "We need to check the file.", "need + to V + tân ngữ."),
+  ],
+  "because": [
+    choice("s7x6", "She stayed home ___ she was sick.", ["because of", "because", "so", "but"], 1, "because + mệnh đề."),
+    choice("s7x7", "The match was cancelled ___ the rain.", ["because", "because of", "so", "although"], 1, "because of + cụm danh từ the rain."),
+    fill("s7x8", "I learn English ___ I want a better job. (because/because of)", ["because"], "Sau chỗ trống là mệnh đề → because."),
+    fix("s7x9", "Câu sai: “Because of she was sick, she stayed home.” Viết lại câu đúng.", ["Because she was sick, she stayed home.", "She stayed home because she was sick."], "because + mệnh đề, không dùng because of."),
+    trans("s7x10", "Tôi học tiếng Anh vì tôi muốn có công việc tốt hơn.", ["I learn English because I want a better job.", "I study English because I want a better job."], "because nối lý do là mệnh đề."),
+    build("s7x11", "Ghép câu: “Cô ấy vui vì đỗ kỳ thi.”", ["she passed the exam", "because", "happy", "She is"], "She is happy because she passed the exam.", "Kết quả + because + nguyên nhân."),
+    listen("s7x12", "s7e1", ["Cô ấy ở lại muộn vì hạn chót đã gần.", "Cô ấy về sớm vì hạn chót xa.", "Hạn chót gần vì cô ấy ở lại muộn."], 0, "because the deadline was near = vì hạn chót đã gần."),
+  ],
+  "can-could": [
+    choice("s8x6", "She can ___ English well.", ["speaks", "speak", "to speak", "speaking"], 1, "can + động từ gốc."),
+    choice("s8x7", "___ you send me the file, please?", ["Could", "Are", "Do can", "Is"], 0, "Could you…? là lời nhờ lịch sự."),
+    fill("s8x8", "I ___ swim. (can/cans)", ["can"], "can không chia theo chủ ngữ."),
+    fix("s8x9", "Câu sai: “He can to drive.” Viết lại câu đúng.", ["He can drive."], "Bỏ to sau can."),
+    trans("s8x10", "Bạn giúp tôi được không? (lịch sự)", ["Could you help me?", "Could you help me, please?"], "Could you + động từ gốc?"),
+    build("s8x11", "Ghép câu: “Cô ấy nói tiếng Anh tốt.”", ["well", "English", "speak", "can", "She"], "She can speak English well.", "S + can + V + O."),
+    listen("s8x12", "s8e2", ["Cô ấy nói được tiếng Anh.", "Cô ấy muốn nói tiếng Anh.", "Cô ấy đang nói tiếng Anh."], 0, "can speak = nói được."),
+  ],
+  "comparative": [
+    choice("s9x7", "This bag is ___ than that one.", ["more cheap", "cheaper", "cheapest", "more cheaper"], 1, "cheap → cheaper, không nhân đôi more."),
+    choice("s9x8", "English is ___ than I thought.", ["more useful", "usefuler", "most useful", "more usefuller"], 0, "Tính từ dài useful → more useful."),
+    fill("s9x9", "Today is ___ than yesterday. (hot)", ["hotter"], "hot → hotter (gấp đôi t)."),
+    fix("s9x10", "Câu sai: “This is more easier.” Viết lại câu đúng.", ["This is easier."], "Bỏ more, giữ easier."),
+    trans("s9x11", "Cuốn sách này hay hơn cuốn kia.", ["This book is better than that one.", "This book is more interesting than that one."], "better/more interesting + than."),
+    listen("s9x12", "s9e2", ["Tiếng Anh dễ hơn tôi nghĩ.", "Tiếng Anh khó hơn tôi nghĩ.", "Tiếng Anh dễ nhất."], 0, "easier than = dễ hơn."),
+  ],
+  "passive": [
+    choice("s10x7", "The file ___ yesterday.", ["sent", "was sent", "is send", "sends"], 1, "Bị động quá khứ: was + V3 sent."),
+    choice("s10x8", "The office ___ every day.", ["cleans", "is cleaned", "cleaned by", "is clean"], 1, "Bị động hiện tại: is + V3 cleaned."),
+    fill("s10x9", "The meeting was ___ to Friday. (postpone)", ["postponed"], "was + V3 postponed."),
+    fix("s10x10", "Câu sai: “The email sent yesterday.” Viết lại câu bị động đúng.", ["The email was sent yesterday."], "Thiếu be: was sent."),
+    trans("s10x11", "Báo cáo được gửi mỗi thứ Sáu.", ["The report is sent every Friday."], "is sent = được gửi."),
+    listen("s10x12", "s10e2", ["Văn phòng được dọn dẹp mỗi ngày.", "Văn phòng sạch mỗi ngày.", "Chúng tôi dọn văn phòng hôm nay."], 0, "is cleaned = được dọn dẹp."),
+  ],
+  "how-much-many": [
+    choice("s11x7", "How ___ is this bag?", ["many", "much", "long", "often"], 1, "Hỏi giá: How much?"),
+    choice("s11x8", "How ___ people are coming?", ["much", "many", "old", "far"], 1, "people đếm được → many."),
+    fill("s11x9", "How ___ time do we have? (much/many)", ["much"], "time không đếm được → much."),
+    fix("s11x10", "Câu sai: “How many money do you need?” Viết lại câu đúng.", ["How much money do you need?"], "money không đếm được → much."),
+    trans("s11x11", "Cái này giá bao nhiêu?", ["How much is this?", "How much does this cost?"], "How much is this?"),
+    listen("s11x12", "s11e3", ["Chiếc túi này giá bao nhiêu?", "Có bao nhiêu chiếc túi?", "Chiếc túi này nặng bao nhiêu?"], 0, "How much is this bag? hỏi giá."),
+  ],
+  "used-to": [
+    choice("s12x7", "She ___ work in a bank.", ["used to", "is used to", "use to yesterday", "uses to"], 0, "Từng làm trong quá khứ: used to work."),
+    choice("s12x8", "I am used to ___ early.", ["wake up", "waking up", "woke up", "wakes up"], 1, "be used to + V-ing."),
+    fill("s12x9", "He didn't ___ to smoke. (use/used)", ["use"], "didn't + use to."),
+    fix("s12x10", "Câu sai: “I used to waking up late.” Viết lại câu đúng.", ["I used to wake up late."], "used to + động từ gốc."),
+    trans("s12x11", "Trước đây cô ấy từng sống ở Hà Nội.", ["She used to live in Hanoi."], "used to live in…"),
+    listen("s12x12", "s12e2", ["Trước đây chúng tôi thường họp vào mỗi thứ Sáu.", "Chúng tôi đã quen họp vào thứ Sáu.", "Chúng tôi sẽ họp vào thứ Sáu."], 0, "used to meet = thường họp trước đây."),
+  ],
+};
+
+for (const section of SENTENCE_SECTIONS) {
+  const extra = EXTRA[section.id];
+  if (extra) section.exercises.push(...extra);
+}
+
+SENTENCE_FINAL_TEST.push(
+  choice("f13", "There ___ a problem with the file.", ["are", "is", "have", "were many"], 1, "a problem số ít → is."),
+  fix("f14", "Câu sai: “She is writes content.” Viết lại câu đúng.", ["She writes content."], "Động từ thường không cần is."),
+  choice("f15", "We need ___ the report today.", ["finish", "to finish", "finishes", "finished"], 1, "need + to V."),
+  trans("f16", "Chúng tôi học ở nhà vào buổi tối.", ["We study at home in the evening."], "Nơi chốn trước thời gian."),
+  choice("f17", "This phone is ___ than that one.", ["more expensive", "expensiver", "most expensive", "more expensiver"], 0, "Tính từ dài → more expensive."),
+  fix("f18", "Câu sai: “The report sent yesterday.” Viết lại câu bị động đúng.", ["The report was sent yesterday."], "Bị động cần was + V3."),
+  choice("f19", "How ___ students passed?", ["much", "many", "long", "often"], 1, "students đếm được → many."),
+  trans("f20", "Trước đây tôi từng dậy muộn, nay đã quen dậy sớm.", ["I used to wake up late, but now I am used to waking up early.", "I used to get up late, but now I am used to getting up early."], "used to + V đối lập be used to + V-ing."),
+);
