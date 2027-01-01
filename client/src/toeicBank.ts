@@ -737,7 +737,7 @@ export const EXTRA_SPEAKING: SpeakingTask[] = [
     level: "Nâng cao",
     prompt: "Tin nhắn thoại: \"Hello, this is Mrs. Hoa. I ordered a desk last week and it was supposed to arrive yesterday, but nothing came. I work from home and I really need it this week. Please call me back.\" Hãy đóng vai nhân viên, đề xuất giải pháp trong 60 giây.",
     support: ["Hello Mrs. Hoa, I am sorry about...", "I have checked your order and...", "We will... by... / As an apology, we would like to..."],
-    sample: "Hello Mrs. Hoa, this is Hoai Anh from BrightHome. I am very sorry that your desk did not arrive yesterday. I have checked your order, and the delivery was delayed because of heavy traffic. We will deliver it tomorrow morning between nine and eleven, and we will refund the delivery fee as an apology. Please let me know if that time works for you. Thank you for your patience.",
+    sample: "Hello Mrs. Hoa, this is Anna from BrightHome. I am very sorry that your desk did not arrive yesterday. I have checked your order, and the delivery was delayed because of heavy traffic. We will deliver it tomorrow morning between nine and eleven, and we will refund the delivery fee as an apology. Please let me know if that time works for you. Thank you for your patience.",
     seconds: 60,
   },
   {
@@ -778,7 +778,7 @@ export const WRITING_EXAM: WritingExamTask[] = [
 // và +2 câu dịch Việt → Anh theo đúng cấu trúc của thì.
 export const EXTRA_TENSE_PRACTICE: Record<string, Mcq[]> = {
   "present-simple": [
-    q("The store ___ at nine every morning.", ["open", "opens", "opening", "is open yesterday"], 1, "Thói quen/lịch cố định + chủ ngữ số ít → opens (thêm s)."),
+    q("The store ___ at nine every morning.", ["open", "opens", "opening", "opened"], 1, "Thói quen/lịch cố định + chủ ngữ số ít → opens (thêm s)."),
     q("She ___ coffee in the evening.", ["does not drink", "do not drink", "not drinks", "is not drink"], 0, "Phủ định hiện tại đơn với she: does not + V gốc."),
     q("___ your team meet on Mondays?", ["Do", "Does", "Is", "Are"], 1, "your team là số ít → Does your team meet...?"),
   ],

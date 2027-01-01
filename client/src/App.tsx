@@ -18,7 +18,6 @@ import {
   Home,
   Layers,
   Library,
-  Menu,
   MessageSquareText,
   Mic,
   PenLine,
@@ -29,7 +28,6 @@ import {
   Eye,
   Bookmark,
   SkipForward,
-  CalendarDays,
   Search,
   Settings,
   Shapes,
@@ -46,13 +44,20 @@ import {
   Pencil,
   Trash2,
   ListChecks,
+  HelpCircle,
+  SlidersHorizontal,
+  LayoutGrid,
+  ChevronDown,
 } from "lucide-react";
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import type { Actions } from "../../server/src/actions";
 import { api, type ApiResponse } from "./api";
+import { AnkiPanel, MistakeCardButton, TappableText, WordLookupProvider } from "./wordTools";
+import { GoogleAccountCard } from "./googleAuth";
 import { BASIC_AUDIO } from "./audioMap";
 import { VOCAB_AUDIO } from "./vocabAudio";
 import { IPA_AUDIO } from "./ipaAudio";
+import { NEW_LISTENING_LESSONS } from "./listeningBank";
 import { PART1_THEMES } from "./partBank2";
 import { WRITING_EXAM } from "./toeicBank";
 import {
@@ -72,18 +77,23 @@ import {
   CEFR_LEVELS,
   LECTURE_TAXONOMY,
   SRS_BOX_LABEL,
-  SRS_INTERVALS,
   TENSE_LEVEL,
   TOEIC_TOPICS,
   classifyTopic,
+  getQuestionLevelMeta,
   grammarLessonLevel,
-  levelOfText,
   taskLevel,
   vocabLevel,
   type Cefr,
+  type QuestionLevelMeta,
 } from "./taxonomy";
-
-const FIELDS = actionFields<typeof Actions>();
+import {
+  addDaysIso,
+  getStreakDays,
+  getVocabDueStats,
+  isReviewDue,
+  nextSrsResult,
+} from "./srs";
 import {
   BASIC_WORDS,
   DICTATION,
@@ -104,37 +114,62 @@ import {
   VOCAB_TOPICS,
   WRITING_COACH,
   WRITING_TASKS,
-  EXAM_COUNTS,
   type DictationItem,
   type Mcq,
   type Part,
   type Tense,
 } from "./data";
 
+const FIELDS = actionFields<typeof Actions>();
+
+import cuteHero from "./assets/cute-hero.webp";
+import cuteGirlPurple from "./assets/cute-girl-purple.webp";
+import cuteGirlHeadphones from "./assets/cute-girl-headphones.webp";
+import cuteBoyWave from "./assets/cute-boy-wave.webp";
+import cuteGirlFlower from "./assets/cute-girl-flower.webp";
+import cuteKidQuiet from "./assets/cute-kid-quiet.webp";
+import cuteThumbReading from "./assets/cute-thumb-reading.webp";
+import cuteThumbSpeech from "./assets/cute-thumb-speech.webp";
+import cuteThumbWriting from "./assets/cute-thumb-writing.webp";
+import cuteThumbRandom from "./assets/cute-thumb-random.webp";
+import cuteThumbToeic from "./assets/cute-thumb-toeic.webp";
+import cuteThumbBooks from "./assets/cute-thumb-books.webp";
+import cuteThumbVideo from "./assets/cute-thumb-video.webp";
+import cuteThumbNews from "./assets/cute-thumb-news.webp";
+import cuteThumbIdea from "./assets/cute-thumb-idea.webp";
+import cuteThumbGraduation from "./assets/cute-thumb-graduation.webp";
+import cuteThumbMedical from "./assets/cute-thumb-medical.webp";
+import cuteThumbListening from "./assets/cute-thumb-listening.webp";
+import cuteThumbNumbers from "./assets/cute-thumb-numbers.webp";
+import cuteThumbMail from "./assets/cute-thumb-mail.webp";
+import cuteThumbKids from "./assets/cute-thumb-kids.webp";
+import cuteThumbPair from "./assets/cute-thumb-pair.webp";
+
 type State = ApiResponse<typeof api, "getState">;
 
+
 type View =
-  | { name: "home" }
-  | { name: "foundation" }
-  | { name: "levels" }
+  | { name: "home"; page?: "hub" | "plan" | "roadmap" | "progress" }
+  | { name: "foundation"; page?: "hub" | "sounds" | "vowels" | "consonants" | "pairs" | "ipa" | "patterns" | "words" }
+  | { name: "levels"; page?: "hub" | "map" | "level1" | "level2" }
   | { name: "grammar" }
   | { name: "tense"; id: string }
-  | { name: "vocab" }
-  | { name: "flashcards" }
-  | { name: "vocabModes" }
+  | { name: "vocab"; page?: "hub" | "list" | "word"; topic?: string; wordId?: string }
+  | { name: "flashcards"; page?: "study" | "filter" }
+  | { name: "vocabModes"; mode?: VocabMode }
   | { name: "translate"; tenseId?: string }
   | { name: "part"; id: string; mode?: PartMode; topic?: string; level?: string }
   | { name: "practice" }
-  | { name: "todo" }
-  | { name: "dictation" }
-  | { name: "vocabDictation" }
+  | { name: "todo"; page?: "list" | "form" }
+  | { name: "dictation"; page?: "hub" | "conversations" | "conversation" | "transcript" | "singles" | "mistakes" | "settings" | "progress" | "topic" | "lesson"; convId?: string; topicId?: string; lessonId?: string }
+  | { name: "vocabDictation"; level?: string }
   | { name: "speakingPractice" }
-  | { name: "skills"; tab: SkillTab }
+  | { name: "skills"; tab?: SkillTab; sub?: string; taskId?: string }
   | { name: "lectures"; id?: string }
-  | { name: "chapters" }
+  | { name: "chapters"; unitId?: string; scope?: "lr" | "grammar" }
   | { name: "mock" }
   | { name: "mistakes" }
-  | { name: "settings" };
+  | { name: "settings"; page?: "hub" | "goal" | "backup" | "stats" };
 
 type SkillTab = "listening" | "reading" | "speaking" | "writing";
 
@@ -149,22 +184,8 @@ function todaySaigon(): string {
   }).format(new Date());
 }
 
-function addDays(day: string, n: number): string {
-  const d = new Date(`${day}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
-
-function calcStreak(activity: State["activity"], today: string): number {
-  const days = new Set(activity.filter((a) => a.actions > 0).map((a) => a.day));
-  let cursor = days.has(today) ? today : addDays(today, -1);
-  let streak = 0;
-  while (days.has(cursor)) {
-    streak += 1;
-    cursor = addDays(cursor, -1);
-  }
-  return streak;
-}
+const addDays = addDaysIso;
+const calcStreak = getStreakDays;
 
 function fmtDay(day: string): string {
   const [y = 1970, m = 1, d = 1] = day.split("-").map(Number);
@@ -177,11 +198,13 @@ function fmtTime(sec: number): string {
   return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+const fmtNum = (n: number) => n.toLocaleString("vi-VN");
+
 function ProgressBar({ value, tone }: { value: number; tone?: "green" | "amber" }) {
   const pct = Math.max(0, Math.min(100, Math.round(value)));
   return (
     <div
-      className="h-2 w-full overflow-hidden rounded-full bg-[var(--surface-alt)]"
+      className="sticker-progress h-3.5 w-full overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface-alt)]"
       role="progressbar"
       aria-valuenow={pct}
       aria-valuemin={0}
@@ -215,22 +238,10 @@ function StatusIcon({ done, started }: { done: boolean; started?: boolean }) {
 function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
   return (
     <section
-      className={`rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 ${className}`}
+      className={`paper-card notebook-card cute-shadow min-w-0 border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-4 sm:p-5 ${className}`}
     >
       {children}
     </section>
-  );
-}
-
-function Collapsible({ title, sub, children, defaultOpen = false }: { title: string; sub?: string; children: ReactNode; defaultOpen?: boolean }) {
-  return (
-    <details open={defaultOpen} className="group rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
-      <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 font-bold">
-        <span>{title}{sub ? <span className="block text-sm font-medium text-[var(--dim)]">{sub}</span> : null}</span>
-        <ChevronRight size={18} className="shrink-0 text-[var(--dim)] transition group-open:rotate-90" />
-      </summary>
-      <div className="border-t border-[var(--border)] px-4 py-4">{children}</div>
-    </details>
   );
 }
 
@@ -251,7 +262,7 @@ function PrimaryBtn({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius)] bg-[var(--accent)] px-5 py-2.5 font-semibold text-[var(--on-accent)] transition hover:bg-[var(--accent-strong)]"
+      className="btn-pop inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
     >
       {children}
     </button>
@@ -275,10 +286,81 @@ function GhostBtn({
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={onClick}
-      className="inline-flex min-h-11 items-center justify-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-medium text-[var(--text)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+      className="btn-pop-soft inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 font-bold text-[var(--text)] hover:border-[var(--accent)] hover:text-[var(--accent)]"
     >
       {children}
     </button>
+  );
+}
+
+/** Thẻ điều hướng trắng; pastel chỉ ở vòng icon để tránh cầu vồng. */
+function NavCard({
+  title,
+  desc,
+  meta,
+  icon,
+  bg,
+  art,
+  artAlt,
+  onClick,
+}: {
+  title: string;
+  desc?: string;
+  meta?: string;
+  icon?: ReactNode;
+  bg?: string;
+  art?: string;
+  artAlt?: string;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="paper-card-alt notebook-card btn-pop-soft cute-shadow relative flex min-h-16 w-full min-w-0 items-center gap-3 overflow-hidden border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-left transition hover:border-[var(--accent)]"
+    >
+      {art ? (
+        <img src={art} alt={artAlt ?? ""} width={56} height={56} loading="lazy" className="art-frame h-14 w-14 shrink-0" />
+      ) : icon ? (
+        <span
+          style={{ background: bg ?? "var(--accent-soft)" }}
+          className="blob-icon flex h-11 w-11 shrink-0 items-center justify-center text-[var(--accent-strong)]"
+        >
+          {icon}
+        </span>
+      ) : null}
+      <span className="min-w-0 flex-1">
+        <span className="line-clamp-2 block font-bold leading-snug">{title}</span>
+        {desc && <span className="line-clamp-1 mt-0.5 block text-sm leading-snug text-[var(--dim)]">{desc}</span>}
+      </span>
+      {meta && <span className="shrink-0 text-sm font-bold text-[var(--accent-strong)]">{meta}</span>}
+      <ChevronRight size={20} className="shrink-0 text-[var(--dim)]" aria-hidden />
+    </button>
+  );
+}
+
+/** Hướng dẫn/lọc phụ thu vào (?) hoặc details để màn làm bài thấy nội dung ngay. */
+function HelpDetails({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <details className="cute-shadow rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">
+      <summary className="flex min-h-11 items-center gap-2 font-bold text-[var(--accent-strong)]">
+        <HelpCircle size={18} aria-hidden /> {label}
+        <ChevronRight size={16} className="ml-auto text-[var(--dim)]" aria-hidden />
+      </summary>
+      <div className="grid gap-3 pb-3 pt-1">{children}</div>
+    </details>
+  );
+}
+
+function FilterDetails({ label = "Lọc", children }: { label?: string; children: ReactNode }) {
+  return (
+    <details className="cute-shadow rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">
+      <summary className="flex min-h-11 items-center gap-2 font-bold text-[var(--accent-strong)]">
+        <SlidersHorizontal size={17} aria-hidden /> {label}
+        <ChevronRight size={16} className="ml-auto text-[var(--dim)]" aria-hidden />
+      </summary>
+      <div className="grid gap-3 pb-3 pt-1">{children}</div>
+    </details>
   );
 }
 
@@ -305,7 +387,7 @@ function VoiceRepeatSelect({
 }) {
   return (
     <label
-      className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-semibold transition ${
+      className={`inline-flex min-h-11 items-center gap-2 rounded-full border-2 px-3.5 py-1.5 text-sm font-semibold transition ${
         value !== 1
           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
           : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)]"
@@ -317,7 +399,7 @@ function VoiceRepeatSelect({
         aria-label={`${label}: chọn số lần lặp`}
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
-        className={`min-h-10 cursor-pointer rounded-full px-2 font-bold ${
+        className={`min-h-11 cursor-pointer rounded-full px-2 font-bold ${
           value !== 1
             ? "bg-[var(--surface)] text-[var(--accent-strong)]"
             : "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
@@ -347,7 +429,7 @@ function Chip({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`min-h-10 rounded-full border px-4 py-1.5 text-sm font-medium transition ${
+      className={`btn-pop-soft sticker-chip min-h-11 rounded-full border-2 px-4 py-1.5 text-sm font-bold transition ${
         active
           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
           : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--accent)]"
@@ -425,21 +507,117 @@ function speakSegments(segments: string[], token: number, onDone: () => void) {
 
 // Voice từ vựng: file thu sẵn một giọng nữ Mỹ chuẩn cho đủ 1.128 thẻ.
 // Mỗi file gồm từ + khoảng lặng + ví dụ; phát riêng từng phần theo mốc giây.
+//
+// Sửa lỗi không nghe được (báo 31/12, thẻ deadline): bản cũ chờ sự kiện
+// "loadedmetadata" rồi mới gọi play(), nên trên webview di động lệnh phát bị
+// tách khỏi thao tác bấm và trình duyệt chặn tiếng, nút kẹt ở "Dừng".
+// Bản mới: dùng một thẻ <audio> cố định gắn vào trang, gọi play() ngay trong
+// thao tác bấm, nạp trước file của thẻ đang xem, đồng bộ trạng thái Dừng giữa
+// mọi hàng nút, và nếu file lỗi/bị chặn thì đọc dự phòng bằng giọng máy.
+type VocabPart = "word" | "example" | "both";
+interface VocabPlayback {
+  wordId: string;
+  part: VocabPart;
+}
 let vocabAudioEl: HTMLAudioElement | null = null;
-let vocabAudioCleanup: (() => void) | null = null;
+let vocabPlayback: VocabPlayback | null = null;
+let vocabPlaybackSeq = 0;
+const vocabPlaybackListeners = new Set<() => void>();
+
+function setVocabPlayback(next: VocabPlayback | null) {
+  vocabPlayback = next;
+  vocabPlaybackListeners.forEach((fn) => fn());
+}
+
+function getVocabAudioEl(): HTMLAudioElement {
+  if (!vocabAudioEl) {
+    const el = document.createElement("audio");
+    el.preload = "auto";
+    el.setAttribute("playsinline", "");
+    el.setAttribute("aria-hidden", "true");
+    el.style.display = "none";
+    document.body.appendChild(el);
+    vocabAudioEl = el;
+  }
+  return vocabAudioEl;
+}
+
+/** Nạp trước file voice của thẻ đang xem để bấm là phát ngay. */
+function preloadVocabAudio(wordId: string) {
+  const entry = VOCAB_AUDIO[wordId];
+  if (!entry || vocabPlayback) return;
+  const el = getVocabAudioEl();
+  if (el.dataset.wordId !== wordId) {
+    el.dataset.wordId = wordId;
+    el.src = entry.src;
+    el.load();
+  }
+}
 
 function stopVocabAudio() {
-  vocabAudioCleanup?.();
-  vocabAudioCleanup = null;
+  vocabPlaybackSeq += 1;
+  window.speechSynthesis?.cancel();
   if (vocabAudioEl) {
     vocabAudioEl.pause();
-    vocabAudioEl = null;
   }
+  if (vocabPlayback) setVocabPlayback(null);
+}
+
+/** Đọc dự phòng bằng giọng máy khi file thu sẵn lỗi hoặc bị webview chặn. */
+function speakVocabFallback(wordId: string, part: VocabPart, seq: number, onDone?: () => void, repeatCount = 1) {
+  const word = VOCAB.find((w) => w.id === wordId);
+  if (!word || !("speechSynthesis" in window)) {
+    if (seq === vocabPlaybackSeq) setVocabPlayback(null);
+    onDone?.();
+    return;
+  }
+  const text = part === "word" ? word.word : part === "example" ? word.example : `${word.word}. ${word.example}`;
+  const voice = window.speechSynthesis
+    .getVoices()
+    .find((v) => v.lang.toLowerCase().startsWith("en-us"));
+  let playsLeft = repeatCount === 0 ? Number.POSITIVE_INFINITY : Math.max(1, repeatCount);
+  let finished = false;
+  const finish = () => {
+    if (finished) return;
+    finished = true;
+    if (seq === vocabPlaybackSeq) setVocabPlayback(null);
+    onDone?.();
+  };
+  const speakOnce = () => {
+    if (finished || seq !== vocabPlaybackSeq) return;
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-US";
+    utter.rate = 0.9;
+    if (voice) utter.voice = voice;
+    let advanced = false;
+    const advance = () => {
+      if (advanced) return;
+      advanced = true;
+      playsLeft -= 1;
+      if (playsLeft > 0 && seq === vocabPlaybackSeq) speakOnce();
+      else finish();
+    };
+    utter.onend = advance;
+    utter.onerror = advance;
+    window.speechSynthesis.speak(utter);
+    // Phòng trình duyệt không bắn onend: chỉ kết thúc khi máy đã ngừng đọc.
+    const guard = () => {
+      if (advanced || finished) return;
+      if (window.speechSynthesis.speaking || window.speechSynthesis.pending) {
+        window.setTimeout(guard, 1000);
+      } else {
+        advance();
+      }
+    };
+    window.setTimeout(guard, Math.max(4000, text.length * 200));
+  };
+  window.speechSynthesis.cancel();
+  speakOnce();
 }
 
 function playVocabAudio(
   wordId: string,
-  part: "word" | "example" | "both",
+  part: VocabPart,
   repeatCount = 1, // 1/2/3/5/10 lần; 0 = lặp vô tận
   onDone?: () => void,
   rate = 1,
@@ -447,49 +625,102 @@ function playVocabAudio(
   const entry = VOCAB_AUDIO[wordId];
   if (!entry) return false;
   stopVocabAudio();
-  window.speechSynthesis?.cancel();
-  const audio = new Audio(entry.src);
-  audio.playbackRate = rate;
-  vocabAudioEl = audio;
+  const seq = vocabPlaybackSeq;
+  const audio = getVocabAudioEl();
   const start = part === "example" ? entry.exampleStart : 0;
   const end = part === "word" ? entry.wordEnd : Number.POSITIVE_INFINITY;
   let playsLeft = repeatCount === 0 ? Number.POSITIVE_INFINITY : Math.max(1, repeatCount);
+  let transitioning = false;
+  let settled = false;
+
+  const finishAll = () => {
+    if (settled || seq !== vocabPlaybackSeq) return;
+    settled = true;
+    audio.pause();
+    setVocabPlayback(null);
+    onDone?.();
+  };
+  const failToFallback = () => {
+    if (settled || seq !== vocabPlaybackSeq) return;
+    settled = true;
+    audio.pause();
+    speakVocabFallback(wordId, part, seq, onDone, repeatCount);
+  };
   const finishOrRepeat = () => {
+    if (transitioning || settled || seq !== vocabPlaybackSeq) return;
+    transitioning = true;
     playsLeft -= 1;
     if (playsLeft > 0) {
-      audio.currentTime = start;
-      void audio.play().catch(() => {
-        cleanup();
-        onDone?.();
-      });
+      try {
+        audio.currentTime = start;
+      } catch {
+        /* webview chưa cho tua: phát lại từ đầu file vẫn nghe được */
+      }
+      void audio.play().catch(failToFallback);
+      window.setTimeout(() => {
+        transitioning = false;
+      }, 350);
     } else {
-      audio.pause();
-      cleanup();
-      onDone?.();
+      finishAll();
     }
   };
   const onTime = () => {
-    if (audio.currentTime >= end) finishOrRepeat();
+    if (seq === vocabPlaybackSeq && audio.currentTime >= end) finishOrRepeat();
   };
   const onEnded = () => finishOrRepeat();
-  const cleanup = () => {
-    audio.removeEventListener("timeupdate", onTime);
-    audio.removeEventListener("ended", onEnded);
-    if (vocabAudioCleanup === cleanup) vocabAudioCleanup = null;
-  };
-  vocabAudioCleanup = cleanup;
+  const onError = () => failToFallback();
   audio.addEventListener("timeupdate", onTime);
   audio.addEventListener("ended", onEnded);
-  const begin = () => {
-    audio.currentTime = start;
-    void audio.play().catch(() => {
-      cleanup();
-      onDone?.();
-    });
+  audio.addEventListener("error", onError);
+  // Dọn listener của lượt này khi có lượt phát mới / bấm Dừng.
+  const watcher = window.setInterval(() => {
+    if (seq !== vocabPlaybackSeq || settled) {
+      audio.removeEventListener("timeupdate", onTime);
+      audio.removeEventListener("ended", onEnded);
+      audio.removeEventListener("error", onError);
+      window.clearInterval(watcher);
+    }
+  }, 500);
+
+  setVocabPlayback({ wordId, part });
+  audio.muted = false;
+  audio.volume = 1;
+  audio.playbackRate = rate;
+  if (audio.dataset.wordId !== wordId || !audio.src) {
+    audio.dataset.wordId = wordId;
+    audio.src = entry.src;
+    audio.load();
+  }
+  // Tua tới mốc bắt đầu nếu metadata đã sẵn (đã nạp trước); chưa sẵn thì
+  // tua ngay khi metadata về, nhưng vẫn gọi play() ngay trong thao tác bấm.
+  const seekToStart = () => {
+    if (seq !== vocabPlaybackSeq) return;
+    try {
+      if (Math.abs(audio.currentTime - start) > 0.05) audio.currentTime = start;
+    } catch {
+      /* bỏ qua, phát từ vị trí hiện tại */
+    }
   };
-  if (audio.readyState >= 1) begin();
-  else audio.addEventListener("loadedmetadata", begin, { once: true });
+  if (audio.readyState >= 1) seekToStart();
+  else audio.addEventListener("loadedmetadata", seekToStart, { once: true });
+  void audio.play().catch(failToFallback);
   return true;
+}
+
+function useVocabPlaying(wordId: string, part: VocabPart): boolean {
+  const [playing, setPlaying] = useState(
+    () => vocabPlayback?.wordId === wordId && vocabPlayback?.part === part,
+  );
+  useEffect(() => {
+    const update = () =>
+      setPlaying(vocabPlayback?.wordId === wordId && vocabPlayback?.part === part);
+    vocabPlaybackListeners.add(update);
+    update();
+    return () => {
+      vocabPlaybackListeners.delete(update);
+    };
+  }, [wordId, part]);
+  return playing;
 }
 
 function VoiceButton({
@@ -501,11 +732,11 @@ function VoiceButton({
 }: {
   label: string;
   wordId: string;
-  part: "word" | "example" | "both";
+  part: VocabPart;
   primary?: boolean;
   repeatCount?: number;
 }) {
-  const [playing, setPlaying] = useState(false);
+  const playing = useVocabPlaying(wordId, part);
   return (
     <button
       type="button"
@@ -515,16 +746,34 @@ function VoiceButton({
         e.stopPropagation();
         if (playing) {
           stopVocabAudio();
-          setPlaying(false);
           return;
         }
-        setPlaying(true);
-        const ok = playVocabAudio(wordId, part, repeatCount, () => setPlaying(false));
-        if (!ok) setPlaying(false);
+        playVocabAudio(wordId, part, repeatCount);
       }}
-      className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-semibold transition ${primary ? "bg-[var(--accent)] text-[var(--on-accent)]" : "border border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"}`}
+      className={`inline-flex min-h-11 items-center gap-2 rounded-full px-4 py-2 font-bold ${primary ? "btn-pop bg-[var(--accent)] text-[var(--on-accent)]" : "btn-pop-soft border-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"}`}
     >
-      {playing ? <Pause size={18} /> : <Volume2 size={18} />} {playing ? "Dừng" : label}
+      {playing ? <Pause size={18} className="voice-playing-icon" /> : <Volume2 size={18} />}{" "}
+      {playing ? "Dừng" : label}
+    </button>
+  );
+}
+
+/** Loa tròn 44px chỉ icon, dùng trong danh sách để không chiếm chữ. */
+function VoiceIconButton({ label, wordId, part = "word" }: { label: string; wordId: string; part?: VocabPart }) {
+  const playing = useVocabPlaying(wordId, part);
+  return (
+    <button
+      type="button"
+      aria-label={playing ? `Dừng ${label.toLowerCase()}` : label}
+      aria-pressed={playing}
+      onClick={(e) => {
+        e.stopPropagation();
+        if (playing) stopVocabAudio();
+        else playVocabAudio(wordId, part);
+      }}
+      className="btn-pop-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+    >
+      {playing ? <Pause size={18} className="voice-playing-icon" /> : <Volume2 size={18} />}
     </button>
   );
 }
@@ -582,7 +831,7 @@ function SpeakBlankButton({
             : `Nghe câu ${index + 1}, chỗ trống có tiếng bíp`
       }
       title={!hasBlank ? "Nghe câu mô tả" : checked ? "Nghe trọn câu với đáp án đúng" : "Nghe câu, chỗ trống là tiếng bíp"}
-      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-sm font-semibold transition ${
+      className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-sm font-semibold transition ${
         playing
           ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
           : "border-[var(--border)] bg-[var(--surface)] text-[var(--accent-strong)] hover:border-[var(--accent)]"
@@ -594,14 +843,16 @@ function SpeakBlankButton({
   );
 }
 
-function TopicLevelTags({ topic, level }: { topic: string; level: Cefr }) {
+function TopicLevelTags({ topic, level, levelLabel }: { topic: string; level: Cefr | null; levelLabel?: string }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-strong)]">
-        {topic}
-      </span>
+      {topic && (
+        <span className="rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--accent-strong)]">
+          {topic}
+        </span>
+      )}
       <span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">
-        {CEFR_LABEL[level]}
+        {levelLabel ?? (level ? CEFR_LABEL[level] : "Chưa phân cấp")}
       </span>
     </span>
   );
@@ -675,6 +926,10 @@ function McqBlock({
   hideOptions,
   speakable,
   showTags,
+  mistakeSource,
+  existingMistake,
+  levelMeta,
+  topicText,
 }: {
   mcq: Mcq;
   index: number;
@@ -687,14 +942,20 @@ function McqBlock({
   speakable?: boolean;
   /** Hiện nhãn chủ đề công sở + cấp A2/B1/B2 của câu. */
   showTags?: boolean;
+  /** Nguồn ghi vào Ôn lỗi khi tạo flashcard từ câu sai. */
+  mistakeSource?: string;
+  existingMistake?: boolean;
+  levelMeta?: QuestionLevelMeta;
+  topicText?: string;
 }) {
+  const meta = levelMeta ?? getQuestionLevelMeta({ question: mcq.q, options: mcq.options });
   return (
     <div className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-4">
       {!hideQuestion && (
         <div className="mb-3 flex items-start justify-between gap-3">
           <p className="min-w-0 font-medium leading-relaxed">
             <span className="mr-2 text-[var(--accent)]">Câu {index + 1}.</span>
-            {mcq.q}
+            {checked ? <TappableText text={mcq.q} /> : mcq.q}
           </p>
           {speakable && (
             <SpeakBlankButton
@@ -706,11 +967,12 @@ function McqBlock({
           )}
         </div>
       )}
-      {showTags && !hideQuestion && (
+      {showTags && (
         <p className="-mt-1 mb-3">
           <TopicLevelTags
-            topic={classifyTopic(`${mcq.q} ${mcq.options.join(" ")}`)}
-            level={levelOfText(mcq.q)}
+            topic={classifyTopic(topicText ?? `${mcq.q} ${mcq.options.join(" ")}`)}
+            level={meta.level}
+            levelLabel={meta.label}
           />
         </p>
       )}
@@ -725,6 +987,7 @@ function McqBlock({
               type="button"
               role="radio"
               aria-checked={isSel}
+              aria-label={hideOptions && !checked ? `Đáp án ${LETTERS[i]} của câu ${index + 1}, nghe audio để chọn` : undefined}
               disabled={checked}
               onClick={() => onSelect(i)}
               className={`flex min-h-12 items-center gap-3 rounded-[var(--radius)] border px-4 py-2.5 text-left transition ${
@@ -746,7 +1009,7 @@ function McqBlock({
               >
                 {LETTERS[i]}
               </span>
-              <span className="leading-relaxed">{hideOptions && !checked ? `Đáp án ${LETTERS[i]} (nghe audio để chọn)` : opt}</span>
+              <span className="leading-relaxed">{hideOptions && !checked ? `Đáp án ${LETTERS[i]}` : opt}</span>
               {isRight && <Check size={18} className="ml-auto shrink-0 text-[var(--green)]" />}
               {isWrong && <X size={18} className="ml-auto shrink-0 text-[var(--red)]" />}
             </button>
@@ -758,8 +1021,20 @@ function McqBlock({
           <span className={selected === mcq.answer ? "font-semibold text-[var(--green)]" : "font-semibold text-[var(--red)]"}>
             {selected === mcq.answer ? "Đúng. " : `Chưa đúng, đáp án ${LETTERS[mcq.answer]}. `}
           </span>
-          {mcq.explain}
+          <TappableText text={mcq.explain} />
         </p>
+      )}
+      {checked && selected !== mcq.answer && (
+        <div className="mt-3">
+          <MistakeCardButton
+            source={mistakeSource ?? "Luyện tập"}
+            question={mcq.q}
+            correctAnswer={mcq.options[mcq.answer] ?? ""}
+            userAnswer={selected != null ? (mcq.options[selected] ?? "") : "(chưa chọn)"}
+            explain={mcq.explain}
+            existing={existingMistake}
+          />
+        </div>
       )}
     </div>
   );
@@ -775,15 +1050,18 @@ interface NavItem {
 export function App() {
   const queryClient = useQueryClient();
   const [view, setView] = useState<View>({ name: "home" });
-  const [drawer, setDrawer] = useState(false);
+  const [history, setHistory] = useState<View[]>([]);
+  const [moreSheet, setMoreSheet] = useState(false);
   const [toast, setToast] = useState("");
+  const toastTimerRef = useRef<number | null>(null);
 
   const stateQuery = useQuery({ queryKey: ["state"], queryFn: () => api.getState({}) });
   const state = stateQuery.data;
 
   const showToast = (msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(""), 2600);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(""), 1800);
   };
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
@@ -795,14 +1073,14 @@ export function App() {
       invalidate();
       showToast("Đã lưu tiến độ");
     },
-    onError: () => showToast("Chưa lưu được, chị thử lại giúp em"),
+    onError: () => showToast("Chưa lưu được, thử lại nhé"),
   });
 
   const attemptMut = useMutation({
     mutationFn: (args: { kind: string; label: string; score: number; total: number }) =>
       api.recordAttempt({ ...args, day: todaySaigon() }),
     onSuccess: invalidate,
-    onError: () => showToast("Chưa lưu được kết quả, chị thử lại giúp em"),
+    onError: () => showToast("Chưa lưu được kết quả, thử lại nhé"),
   });
 
   const mistakeMut = useMutation({
@@ -818,174 +1096,142 @@ export function App() {
   });
 
   const go = (v: View) => {
+    if (JSON.stringify(v) !== JSON.stringify(view)) {
+      setHistory((h) => [...h.slice(-30), view]);
+      setView(v);
+    }
+    setMoreSheet(false);
+    window.scrollTo({ top: 0 });
+  };
+  // Điều hướng cấp cao nhất (cột trái/bottom nav) thay trang, không chất lịch sử;
+  // chỉ bấm cấp con trong nội dung mới đẩy lịch sử để Quay lại đúng một cấp.
+  const goTop = (v: View) => {
+    setHistory([]);
     setView(v);
-    setDrawer(false);
+    setMoreSheet(false);
+    window.scrollTo({ top: 0 });
+  };
+  const goBack = () => {
+    const prev = history[history.length - 1];
+    if (prev) {
+      setView(prev);
+      setHistory(history.slice(0, -1));
+    }
+    setMoreSheet(false);
     window.scrollTo({ top: 0 });
   };
 
-  // Công cụ hay dùng để riêng, dễ bấm; công cụ ít dùng gom nhóm phụ thu gọn.
-  const frequentNav: NavItem[] = [
-    { label: "Trang chính", icon: <Home size={19} />, view: { name: "home" }, match: (v) => v.name === "home" },
-    { label: "Luyện tập", icon: <ClipboardList size={19} />, view: { name: "practice" }, match: (v) => v.name === "practice" || v.name === "part" },
-    { label: "Todo list học", icon: <CalendarCheck size={19} />, view: { name: "todo" }, match: (v) => v.name === "todo" },
-    { label: "Flashcards ôn đến hạn", icon: <Layers size={19} />, view: { name: "flashcards" }, match: (v) => v.name === "flashcards" },
-    { label: "Dictation nghe chép", icon: <Volume2 size={19} />, view: { name: "dictation" }, match: (v) => v.name === "dictation" },
-    { label: "Luyện đề", icon: <Timer size={19} />, view: { name: "mock" }, match: (v) => v.name === "mock" },
-    { label: "Ôn lại lỗi sai", icon: <RotateCcw size={19} />, view: { name: "mistakes" }, match: (v) => v.name === "mistakes" },
-  ];
-  const navGroups: { title: string; items: NavItem[] }[] = [
+  // Sidebar desktop: 11 mục + Cài đặt, không cuộn (Gemini audit).
+  const navGroups: { title?: string; items: NavItem[] }[] = [
     {
-      title: "Học kiến thức",
       items: [
-        { label: "Nền tảng cơ bản", icon: <Shapes size={19} />, view: { name: "foundation" }, match: (v) => v.name === "foundation" },
-        { label: "Lộ trình 2 cấp độ", icon: <GraduationCap size={19} />, view: { name: "levels" }, match: (v) => v.name === "levels" },
-        { label: "Bài giảng video", icon: <Video size={19} />, view: { name: "lectures" }, match: (v) => v.name === "lectures" },
-        { label: "Từ vựng TOEIC", icon: <BookOpen size={19} />, view: { name: "vocab" }, match: (v) => v.name === "vocab" || v.name === "vocabModes" },
-        { label: "Ngữ pháp: 12 thì", icon: <Library size={19} />, view: { name: "grammar" }, match: (v) => v.name === "grammar" || v.name === "tense" },
-        { label: "Dịch Việt → Anh", icon: <MessageSquareText size={19} />, view: { name: "translate" }, match: (v) => v.name === "translate" },
+        { label: "Trang chính", icon: <Home size={18} />, view: { name: "home" }, match: (v) => v.name === "home" },
       ],
     },
     {
-      title: "TOEIC Part 1-7 theo chương",
+      title: "Học hôm nay",
       items: [
-        { label: "Bộ luyện theo chương", icon: <Library size={19} />, view: { name: "chapters" } as View, match: (v: View) => v.name === "chapters" },
-        ...PARTS.map((p) => ({
-          label: `Part ${p.num} · ${p.groups.reduce((n, g) => n + g.questions.length, 0)} câu`,
-          icon: p.skill === "Nghe" ? <Headphones size={19} /> : <BookOpen size={19} />,
-          view: { name: "part", id: p.id } as View,
-          match: (v: View) => v.name === "part" && v.id === p.id,
-        })),
+        { label: "Flashcards", icon: <Layers size={18} />, view: { name: "flashcards" }, match: (v) => v.name === "flashcards" },
+        { label: "Dictation", icon: <Volume2 size={18} />, view: { name: "dictation" }, match: (v) => v.name === "dictation" },
+        { label: "Việc cần học", icon: <CalendarCheck size={18} />, view: { name: "todo" }, match: (v) => v.name === "todo" },
       ],
     },
     {
-      title: "Kỹ năng & công cụ phụ",
+      title: "Luyện TOEIC",
       items: [
-        { label: "Listening", icon: <Ear size={19} />, view: { name: "skills", tab: "listening" }, match: (v) => v.name === "skills" && v.tab === "listening" },
-        { label: "Reading", icon: <BookOpen size={19} />, view: { name: "skills", tab: "reading" }, match: (v) => v.name === "skills" && v.tab === "reading" },
-        { label: "Speaking", icon: <Mic size={19} />, view: { name: "skills", tab: "speaking" }, match: (v) => v.name === "skills" && v.tab === "speaking" },
-        { label: "Writing", icon: <PenLine size={19} />, view: { name: "skills", tab: "writing" }, match: (v) => v.name === "skills" && v.tab === "writing" },
-        { label: "Nghe viết từ vựng", icon: <PenLine size={19} />, view: { name: "vocabDictation" }, match: (v) => v.name === "vocabDictation" },
-        { label: "Luyện nói & chữa âm", icon: <Mic size={19} />, view: { name: "speakingPractice" }, match: (v) => v.name === "speakingPractice" },
-        { label: "Cài đặt", icon: <Settings size={19} />, view: { name: "settings" }, match: (v) => v.name === "settings" },
+        { label: "Luyện tập", icon: <ClipboardList size={18} />, view: { name: "practice" }, match: (v) => v.name === "practice" || v.name === "part" || v.name === "chapters" },
+        { label: "Luyện đề", icon: <Timer size={18} />, view: { name: "mock" }, match: (v) => v.name === "mock" },
+        { label: "Ôn lỗi sai", icon: <RotateCcw size={18} />, view: { name: "mistakes" }, match: (v) => v.name === "mistakes" },
+      ],
+    },
+    {
+      title: "Kiến thức",
+      items: [
+        { label: "Lộ trình & Nền tảng", icon: <GraduationCap size={18} />, view: { name: "levels" }, match: (v) => v.name === "levels" || v.name === "foundation" || v.name === "lectures" },
+        { label: "Từ vựng", icon: <BookOpen size={18} />, view: { name: "vocab" }, match: (v) => v.name === "vocab" || v.name === "vocabModes" || v.name === "vocabDictation" },
+        { label: "Ngữ pháp & Dịch", icon: <Library size={18} />, view: { name: "grammar" }, match: (v) => v.name === "grammar" || v.name === "tense" || v.name === "translate" },
+        { label: "4 kỹ năng", icon: <Headphones size={18} />, view: { name: "skills" }, match: (v) => v.name === "skills" || v.name === "speakingPractice" },
       ],
     },
   ];
-
-  const sidebar = (
-    <nav aria-label="Điều hướng khóa học" className="flex flex-col gap-5 p-4">
-      <button type="button" onClick={() => go({ name: "home" })} className="flex items-center gap-2.5 text-left">
-        <span className="flex h-10 w-10 items-center justify-center rounded-[var(--radius)] bg-[var(--accent)] text-[var(--on-accent)]">
-          <GraduationCap size={22} />
-        </span>
-        <span>
-          <span className="block font-bold leading-tight">Học tiếng Anh</span>
-          <span className="block text-xs text-[var(--dim)]">TOEIC từ nền tảng</span>
-        </span>
+  const settingsItem: NavItem = {
+    label: "Cài đặt",
+    icon: <Settings size={18} />,
+    view: { name: "settings" },
+    match: (v) => v.name === "settings",
+  };
+  const TAB_TINTS = ["var(--accent-soft)", "var(--butter)", "var(--accent-soft)", "var(--lilac)"];
+  const navButton = (item: NavItem, idx = 0) => {
+    const active = item.match(view);
+    return (
+      <button
+        key={item.label}
+        type="button"
+        aria-current={active ? "page" : undefined}
+        onClick={() => goTop(item.view)}
+        style={active ? { background: TAB_TINTS[idx % TAB_TINTS.length] } : undefined}
+        className={`index-tab flex min-h-[38px] w-full items-center gap-2 px-3 py-1 text-left text-sm font-semibold leading-tight transition ${
+          active
+            ? "border-[1.5px] border-[var(--border)] font-bold text-[var(--accent-strong)] shadow-[0_2px_0_rgba(71,105,170,0.14)]"
+            : "border-[1.5px] border-transparent text-[var(--text)] hover:bg-[var(--surface)]"
+        }`}
+      >
+        <span className={active ? "text-[var(--accent-strong)]" : "text-[var(--dim)]"}>{item.icon}</span>
+        <span className="min-w-0 flex-1 whitespace-normal break-words">{item.label}</span>
+        {active && <HeartSticker size={14} />}
       </button>
-      <div>
-        <p className="mb-1.5 px-2 text-xs font-semibold uppercase tracking-wide text-[var(--dim)]">Dùng thường xuyên</p>
-        <ul className="grid gap-0.5">
-          {frequentNav.map((item) => {
-            const active = item.match(view);
-            return (
-              <li key={item.label}>
-                <button
-                  type="button"
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => go(item.view)}
-                  className={`flex min-h-11 w-full items-center gap-3 rounded-[var(--radius)] px-3 py-2 text-left text-[15px] transition ${
-                    active
-                      ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-strong)]"
-                      : "text-[var(--text)] hover:bg-[var(--surface-alt)]"
-                  }`}
-                >
-                  <span className={active ? "text-[var(--accent)]" : "text-[var(--dim)]"}>{item.icon}</span>
-                  {item.label}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+    );
+  };
+  const sidebar = (
+    <nav aria-label="Điều hướng khóa học" className="flex h-full flex-col gap-0.5 overflow-y-auto p-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="paper-card notebook-card washi washi-left cute-shadow mt-1 border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-2.5 pt-3.5">
+        <div className="flex items-center gap-2.5">
+          <button type="button" onClick={() => goTop({ name: "home" })} className="shrink-0" aria-label="Về trang chính học tiếng Anh">
+            <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây vẫy tay" width={48} height={48} className="art-frame h-12 w-12" />
+          </button>
+          <div className="min-w-0">
+            <p className="whitespace-nowrap text-[15px] font-bold leading-tight">Sổ học TOEIC</p>
+            <p className="mt-0.5 text-xs font-semibold text-[var(--dim)]">TOEIC từ nền tảng</p>
+          </div>
+        </div>
+        {state && (
+          <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs font-bold">
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--butter)] px-2.5 py-1 text-[var(--amber)]">
+              <Flame size={13} /> {calcStreak(state.activity, todaySaigon())} ngày
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--sky)] px-2.5 py-1 text-[var(--accent-strong)]">
+              <Layers size={13} /> {state.activity.find((a) => a.day === todaySaigon())?.cardsReviewed ?? 0}/{state.dailyGoal} thẻ
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--lilac)] px-2.5 py-1 text-[var(--coral)]">
+              <BookOpen size={13} /> {fmtNum(state.flashcards.filter((c) => c.known).length)} từ thuộc
+            </span>
+          </div>
+        )}
       </div>
-      {navGroups.map((group) => (
-        <details key={group.title} open={group.items.some((item) => item.match(view))} className="group">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between rounded-[var(--radius)] px-2 text-xs font-semibold uppercase tracking-wide text-[var(--dim)] hover:bg-[var(--surface-alt)]">
-            {group.title}
-            <ChevronRight size={16} className="transition group-open:rotate-90" />
-          </summary>
-          <ul className="mt-1 grid gap-0.5">
-            {group.items.map((item) => {
-              const active = item.match(view);
-              return (
-                <li key={item.label}>
-                  <button
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => go(item.view)}
-                    className={`flex min-h-11 w-full items-center gap-3 rounded-[var(--radius)] px-3 py-2 text-left text-[15px] transition ${
-                      active
-                        ? "bg-[var(--accent-soft)] font-semibold text-[var(--accent-strong)]"
-                        : "text-[var(--text)] hover:bg-[var(--surface-alt)]"
-                    }`}
-                  >
-                    <span className={active ? "text-[var(--accent)]" : "text-[var(--dim)]"}>{item.icon}</span>
-                    {item.label}
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </details>
+      {navGroups.map((group, gi) => (
+        <div key={group.title ?? `g${gi}`}>
+          {group.title && (
+            <p className="index-label flex w-fit items-center gap-1.5 px-3 py-0.5 text-xs font-bold text-[var(--accent-strong)]"><HeartSticker size={11} /> {group.title}</p>
+          )}
+          <div className="grid gap-0.5">{group.items.map((item, i) => navButton(item, gi * 3 + i))}</div>
+        </div>
       ))}
+      <div className="mt-auto shrink-0 border-t border-dashed border-[var(--border)] pt-2">{navButton(settingsItem, 3)}</div>
     </nav>
   );
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-[var(--text)]">
       <SafeAreaTopScrim backgroundColor="var(--bg)" />
-      <div className="mx-auto flex w-full max-w-[1280px]">
-        <aside className="sticky top-0 hidden h-screen w-[272px] shrink-0 overflow-y-auto border-r border-[var(--border)] bg-[var(--surface)] lg:block">
+      <div className="mx-auto flex w-full max-w-[1260px] items-start gap-5 px-3 py-3 sm:px-5 lg:max-w-none lg:p-0">
+        <aside className="sidebar-paper sticky top-0 hidden h-[100dvh] w-[264px] shrink-0 self-start overflow-hidden border-r-[1.5px] border-[var(--border)] bg-[var(--sidebar)] lg:block">
           {sidebar}
         </aside>
 
-        {drawer && (
-          <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Menu khóa học">
-            <button
-              type="button"
-              aria-label="Đóng menu"
-              className="absolute inset-0 bg-black/40"
-              onClick={() => setDrawer(false)}
-            />
-            <div className="absolute inset-y-0 left-0 w-[288px] overflow-y-auto bg-[var(--surface)] shadow-xl">
-              <div className="flex justify-end p-2 pb-0">
-                <button
-                  type="button"
-                  aria-label="Đóng menu"
-                  onClick={() => setDrawer(false)}
-                  className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--surface-alt)]"
-                >
-                  <X size={22} />
-                </button>
-              </div>
-              {sidebar}
-            </div>
-          </div>
-        )}
-
-        <main className="min-w-0 flex-1 px-4 pb-28 pt-3 sm:px-6 lg:pb-10 lg:pt-6">
-          <div className="mb-4 flex items-center gap-3 lg:hidden">
-            <button
-              type="button"
-              aria-label="Mở menu khóa học"
-              onClick={() => setDrawer(true)}
-              className="flex h-11 w-11 items-center justify-center rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]"
-            >
-              <Menu size={22} />
-            </button>
-            <div>
-              <p className="font-bold leading-tight">Học tiếng Anh</p>
-              <p className="text-xs text-[var(--dim)]">TOEIC từ nền tảng</p>
-            </div>
+        <main className="notebook-page min-w-0 flex-1 px-3.5 pb-32 pt-4 sm:px-6 lg:my-5 lg:mr-5 lg:pb-10 lg:pt-6"><div className="mx-auto w-full max-w-[960px]">
+          <div className="mb-3 flex h-[52px] items-center gap-2 lg:hidden">
+            <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây vẫy tay" width={44} height={44} className="art-frame h-11 w-11 shrink-0 rounded-full" />
+            <p className="font-bold leading-tight">Học tiếng Anh</p>
             {state && (
               <span className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-[var(--amber-soft)] px-3 py-1.5 text-sm font-semibold text-[var(--amber)]">
                 <Flame size={16} /> {calcStreak(state.activity, todaySaigon())} ngày
@@ -1002,7 +1248,7 @@ export function App() {
           {stateQuery.error && (
             <Card>
               <p className="font-semibold">Chưa tải được tiến độ học.</p>
-              <p className="mt-1 text-sm text-[var(--dim)]">Chị bấm thử lại, dữ liệu đã lưu vẫn còn nguyên.</p>
+              <p className="mt-1 text-sm text-[var(--dim)]">Bấm thử lại, dữ liệu đã lưu vẫn còn nguyên.</p>
               <div className="mt-4">
                 <PrimaryBtn onClick={() => stateQuery.refetch()}>Thử lại</PrimaryBtn>
               </div>
@@ -1010,6 +1256,21 @@ export function App() {
           )}
 
           {state && (
+            <WordLookupProvider
+              pinnedIds={new Set(state.flashcards.filter((c) => c.pinned).map((c) => c.wordId))}
+              showToast={showToast}
+            >
+            {history.length > 0 && !(view.name === "home" && (view.page ?? "hub") === "hub") && (
+              <div className="mb-4">
+                <button
+                  type="button"
+                  onClick={goBack}
+                  className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-bold text-[var(--accent-strong)] hover:border-[var(--accent)]"
+                >
+                  <ChevronLeft size={18} aria-hidden /> Quay lại
+                </button>
+              </div>
+            )}
             <ViewSwitch
               view={view}
               go={go}
@@ -1019,42 +1280,92 @@ export function App() {
               onAttempt={(kind, label, score, total) => attemptMut.mutate({ kind, label, score, total })}
               onMistake={(m) => mistakeMut.mutate(m)}
             />
+            </WordLookupProvider>
           )}
-        </main>
+        </div></main>
       </div>
 
+      {moreSheet && (
+        <div className="fixed inset-0 z-40 lg:hidden" role="dialog" aria-label="Mục học khác">
+          <button type="button" aria-label="Đóng mục khác" className="absolute inset-0 bg-black/40" onClick={() => setMoreSheet(false)} />
+          <div className="absolute inset-x-3 bottom-safe-offset-24 rounded-[24px] border border-[var(--border)] bg-[var(--surface)] p-4 shadow-[var(--shadow-lift)]">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="font-bold">Khác</p>
+              <button type="button" aria-label="Đóng" onClick={() => setMoreSheet(false)} className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-[var(--surface-alt)]">
+                <X size={20} />
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              {[
+                { label: "Lộ trình", icon: <GraduationCap size={20} />, view: { name: "levels" } as View },
+                { label: "Từ vựng", icon: <BookOpen size={20} />, view: { name: "vocab" } as View },
+                { label: "Ngữ pháp & Dịch", icon: <Library size={20} />, view: { name: "grammar" } as View },
+                { label: "4 kỹ năng", icon: <Headphones size={20} />, view: { name: "skills" } as View },
+                { label: "Việc cần học", icon: <CalendarCheck size={20} />, view: { name: "todo" } as View },
+                { label: "Cài đặt", icon: <Settings size={20} />, view: { name: "settings" } as View },
+              ].map((item) => (
+                <button
+                  key={item.label}
+                  type="button"
+                  onClick={() => goTop(item.view)}
+                  className="flex min-h-14 items-center gap-2.5 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 text-left font-semibold"
+                >
+                  <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] text-[var(--accent-strong)]">{item.icon}</span>
+                  <span className="min-w-0">{item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
       <nav
         aria-label="Điều hướng nhanh"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--border)] bg-[var(--surface)] pb-safe lg:hidden"
+        className="fixed inset-x-0 bottom-0 z-30 rounded-t-[22px] border-t-2 border-dashed border-[var(--border)] bg-[var(--surface)] pb-safe shadow-[0_-4px_0_rgba(116,130,196,0.10)] lg:hidden"
       >
         <div className="grid grid-cols-5">
           {[
-            { label: "Trang chính", icon: <Home size={21} />, view: { name: "home" } as View, active: view.name === "home" },
-            { label: "Luyện tập", icon: <ClipboardList size={21} />, view: { name: "practice" } as View, active: view.name === "practice" || view.name === "part" },
-            { label: "Todo", icon: <CalendarCheck size={21} />, view: { name: "todo" } as View, active: view.name === "todo" },
-            { label: "Thẻ từ", icon: <Layers size={21} />, view: { name: "flashcards" } as View, active: view.name === "flashcards" },
-            { label: "Luyện đề", icon: <ClipboardList size={21} />, view: { name: "mock" } as View, active: view.name === "mock" },
+            { label: "Trang chủ", icon: <Home size={21} />, view: { name: "home" } as View, active: view.name === "home" },
+            { label: "Luyện tập", icon: <ClipboardList size={21} />, view: { name: "practice" } as View, active: view.name === "practice" || view.name === "part" || view.name === "chapters" || view.name === "mock" || view.name === "mistakes" },
+            { label: "Flashcards", icon: <Layers size={21} />, view: { name: "flashcards" } as View, active: view.name === "flashcards" },
+            { label: "Nghe", icon: <Volume2 size={21} />, view: { name: "dictation" } as View, active: view.name === "dictation" },
           ].map((item) => (
             <button
               key={item.label}
               type="button"
               aria-current={item.active ? "page" : undefined}
-              onClick={() => go(item.view)}
-              className={`flex min-h-14 flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium ${
-                item.active ? "text-[var(--accent)]" : "text-[var(--dim)]"
-              }`}
+              onClick={() => goTop(item.view)}
+              className="flex min-h-16 min-w-0 items-center justify-center px-0.5 py-1.5"
             >
-              {item.icon}
-              {item.label}
+              <span className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 py-1 text-[10px] font-bold leading-none whitespace-nowrap ${
+                item.active ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]" : "font-semibold text-[var(--dim)]"
+              }`}>
+                {item.icon}
+                {item.label}
+              </span>
             </button>
           ))}
+          <button
+            type="button"
+            aria-expanded={moreSheet}
+            onClick={() => setMoreSheet((v) => !v)}
+            className="flex min-h-16 min-w-0 items-center justify-center px-0.5 py-1.5"
+          >
+            <span className={`flex min-h-12 flex-col items-center justify-center gap-0.5 rounded-full px-1.5 py-1 text-[10px] font-bold leading-none whitespace-nowrap ${
+              moreSheet || ["levels", "foundation", "lectures", "vocab", "vocabModes", "vocabDictation", "grammar", "tense", "translate", "skills", "speakingPractice", "todo", "settings"].includes(view.name)
+                ? "bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                : "font-semibold text-[var(--dim)]"
+            }`}>
+              <LayoutGrid size={21} />
+              Khác
+            </span>
+          </button>
         </div>
       </nav>
 
       {toast && (
         <div
           role="status"
-          className="fixed bottom-24 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--text)] px-4 py-2.5 text-sm font-medium text-[var(--bg)] shadow-lg lg:bottom-8"
+          className="pointer-events-none fixed bottom-20 right-4 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full bg-[var(--text)] px-4 py-2.5 text-sm font-medium text-[var(--bg)] shadow-lg lg:bottom-6"
         >
           <Check size={16} /> {toast}
         </div>
@@ -1087,21 +1398,21 @@ function ViewSwitch(props: ViewProps) {
   const { view } = props;
   switch (view.name) {
     case "home":
-      return <HomeView {...props} />;
+      return <HomeView {...props} page={view.page ?? "hub"} />;
     case "foundation":
-      return <FoundationView {...props} />;
+      return <FoundationView {...props} page={view.page ?? "hub"} />;
     case "levels":
-      return <LevelsView {...props} />;
+      return <LevelsView {...props} page={view.page ?? "hub"} />;
     case "grammar":
       return <GrammarView {...props} />;
     case "tense":
       return <TenseView {...props} tenseId={view.id} />;
     case "vocab":
-      return <VocabView {...props} />;
+      return <VocabView {...props} page={view.page ?? "hub"} topicParam={view.topic} wordId={view.wordId} />;
     case "flashcards":
-      return <FlashcardsView {...props} />;
+      return <FlashcardsView {...props} page={view.page ?? "study"} />;
     case "vocabModes":
-      return <VocabModesView {...props} />;
+      return <VocabModesView {...props} modeParam={view.mode} />;
     case "translate":
       return <TranslateView {...props} initialTenseId={view.tenseId} />;
     case "part":
@@ -1109,39 +1420,104 @@ function ViewSwitch(props: ViewProps) {
     case "practice":
       return <PracticeHubView {...props} />;
     case "todo":
-      return <TodoView {...props} />;
+      return <TodoView {...props} page={view.page ?? "list"} />;
     case "dictation":
-      return <DictationView {...props} />;
+      return <DictationView {...props} page={view.page ?? "hub"} convIdParam={view.convId} topicIdParam={view.topicId} lessonIdParam={view.lessonId} />;
     case "vocabDictation":
-      return <VocabDictationView {...props} />;
+      return <VocabDictationView {...props} levelParam={view.level} />;
     case "speakingPractice":
       return <SpeakingPracticeView {...props} />;
     case "skills":
-      return <SkillsView {...props} tab={view.tab} />;
+      return <SkillsView {...props} tab={view.tab} sub={view.sub} taskId={view.taskId} />;
     case "lectures":
       return <LecturesView {...props} lectureId={view.id} />;
     case "chapters":
-      return <ChaptersView {...props} />;
+      return <ChaptersView {...props} unitIdParam={view.unitId} scope={view.scope ?? "lr"} />;
     case "mock":
       return <MockView {...props} />;
     case "mistakes":
       return <MistakesView {...props} />;
     case "settings":
-      return <SettingsView {...props} />;
+      return <SettingsView {...props} page={view.page ?? "hub"} />;
   }
 }
 
-function PageHead({ crumb, title, sub }: { crumb: string; title: string; sub?: string }) {
+/** Nhân vật nhỏ bản gọn v3: cậu bé tóc mây vẫy tay. */
+function CuteMascot({ size = 72 }: { size?: number }) {
   return (
-    <header className="mb-5">
-      <p className="text-sm text-[var(--dim)]">{crumb}</p>
-      <h1 className="mt-1 text-2xl font-bold leading-tight sm:text-3xl">{title}</h1>
-      {sub && <p className="mt-1.5 max-w-2xl leading-relaxed text-[var(--dim)]">{sub}</p>}
+    <img
+      src={cuteBoyWave}
+      alt="Cậu bé tóc mây xanh vẫy tay"
+      width={size}
+      height={size}
+      className="art-frame shrink-0"
+      style={{ width: size, height: size }}
+    />
+  );
+}
+
+/** Trái tim nhỏ vẽ tay, dùng tiết chế cạnh nhãn. */
+function HeartSticker({ size = 16, className = "" }: { size?: number; className?: string }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden className={className}>
+      <path
+        d="M12 20.2C6.4 16.2 3.6 12.9 3.8 9.4 4 6.7 6 4.8 8.5 5c1.5.1 2.8 1 3.5 2.2C12.7 6 14 5.1 15.5 5c2.5-.2 4.5 1.7 4.7 4.4.2 3.5-2.6 6.8-8.2 10.8Z"
+        fill="var(--coral)"
+        opacity="0.82"
+      />
+    </svg>
+  );
+}
+
+function PageHead({
+  title,
+  sub,
+  mascot = false,
+  art,
+  artAlt,
+}: {
+  crumb?: string;
+  title: string;
+  sub?: string;
+  mascot?: boolean;
+  art?: string;
+  artAlt?: string;
+}) {
+  return (
+    <header className="mb-1 flex items-start gap-3">
+      <div className="min-w-0 flex-1">
+        <h1 className="notebook-title text-[22px] font-bold leading-tight sm:text-[26px]">{title}</h1>
+        {sub && <p className="line-clamp-2 mt-1 text-sm leading-relaxed text-[var(--dim)]">{sub}</p>}
+      </div>
+      {art ? (
+        <img src={art} alt={artAlt ?? ""} width={84} height={84} className="art-frame h-[72px] w-[72px] shrink-0 sm:h-[84px] sm:w-[84px]" />
+      ) : mascot ? (
+        <CuteMascot size={64} />
+      ) : null}
     </header>
   );
 }
 
-function HomeView({ go, state, showToast }: ViewProps) {
+/** Trạng thái trống/hoàn thành bằng nhân vật nhỏ bản gọn v3. */
+function CuteEmpty({ title, desc, celebrate = false, children }: { title: string; desc?: string; celebrate?: boolean; children?: ReactNode }) {
+  return (
+    <div className="flex flex-col items-center gap-2 px-2 py-3 text-center">
+      <img
+        src={celebrate ? cuteBoyWave : cuteKidQuiet}
+        alt={celebrate ? "Cậu bé tóc mây xanh vẫy tay ăn mừng" : "Em bé tóc mây nhắm mắt nghỉ ngơi"}
+        width={132}
+        height={132}
+        loading="lazy"
+        className="art-frame h-[118px] w-[118px] sm:h-[132px] sm:w-[132px]"
+      />
+      <p className="font-bold">{title}</p>
+      {desc && <p className="max-w-md text-sm leading-relaxed text-[var(--dim)]">{desc}</p>}
+      {children}
+    </div>
+  );
+}
+
+function HomeView({ go, state, showToast, page }: ViewProps & { page: "hub" | "plan" | "roadmap" | "progress" }) {
   const queryClient = useQueryClient();
   const [sessionMinutes, setSessionMinutes] = useState(45);
   const [addingPlan, setAddingPlan] = useState(false);
@@ -1155,11 +1531,9 @@ function HomeView({ go, state, showToast }: ViewProps) {
   const partDone = PARTS.filter((p) => lessons.get(p.id)?.status === "done").length;
   const openMistakes = state.mistakes.filter((m) => !m.resolved).length;
   const cardMapHome = new Map(state.flashcards.map((c) => [c.wordId, c]));
-  const dueCount = VOCAB.filter((w) => {
-    const c = cardMapHome.get(w.id);
-    return c && c.dueDay !== null && c.dueDay <= today;
-  }).length;
-  const pinnedCount = state.flashcards.filter((c) => c.pinned).length;
+  const dueStats = getVocabDueStats(VOCAB, state.flashcards, today);
+  const dueCount = dueStats.reviewDue;
+  const pinnedCount = dueStats.pinned;
 
   const nextTense = TENSES.find((t) => lessons.get(`tense-${t.id}`)?.status !== "done") ?? TENSES[0]!;
   const foundationDone = lessons.get("foundation")?.status === "done";
@@ -1179,12 +1553,12 @@ function HomeView({ go, state, showToast }: ViewProps) {
       : { title: `Part ${nextPart.num}: ${nextPart.name}`, why: "Bài tiếp theo trong lộ trình Part 1-7, chia Bài tăng dần A2 → B1 → B2.", view: { name: "part", id: nextPart.id, mode: "exam" } as View, linkView: "part", linkId: nextPart.id, linkLabel: `Part ${nextPart.num}` };
   type PlanStep = { title: string; why: string; minutes: number; view: View; linkView: string; linkId: string; linkLabel: string };
   const allPlanSteps: PlanStep[] = [
-    ...(dueCount > 0 || pinnedCount > 0 ? [{ title: `Ôn ${Math.max(dueCount, pinnedCount)} từ đến hạn/ghim khó`, why: "SRS đúng hẹn giúp nhớ lâu hơn học từ mới dồn dập.", minutes: sessionMinutes === 25 ? 5 : 10, view: { name: "flashcards" } as View, linkView: "flashcards", linkId: "", linkLabel: "Flashcards SRS" }] : []),
+    ...(dueStats.reviewOrPinned > 0 ? [{ title: `Ôn ${dueStats.reviewOrPinned} từ đến hạn/ghim khó (${dueCount} đến hạn · ${pinnedCount} ghim)`, why: "SRS đúng hẹn giúp nhớ lâu hơn học từ mới dồn dập.", minutes: sessionMinutes === 25 ? 5 : 10, view: { name: "flashcards" } as View, linkView: "flashcards", linkId: "", linkLabel: "Flashcards SRS" }] : []),
     ...(openMistakes > 0 ? [{ title: `Ôn ${openMistakes} lỗi sai chờ xử lý`, why: "Sửa lỗi cũ trước khi gặp lại dạng bẫy tương tự trong đề.", minutes: 5, view: { name: "mistakes" } as View, linkView: "mistakes", linkId: "", linkLabel: "Ôn lỗi sai" }] : []),
     { title: curriculumStep.title, why: curriculumStep.why, minutes: sessionMinutes === 25 ? 10 : sessionMinutes === 45 ? 20 : 25, view: curriculumStep.view, linkView: curriculumStep.linkView, linkId: curriculumStep.linkId, linkLabel: curriculumStep.linkLabel },
-    { title: weakest ? `Luyện Part ${weakest.part.num} (đang yếu nhất: ${weakest.pct}%)` : "Luyện Part 1 theo Bài đầu tiên", why: weakest ? "Ưu tiên Part có tỉ lệ đúng thấp nhất trong lịch sử làm bài thật của chị." : "Chưa có điểm Part nào, bắt đầu Part 1 để lấy mốc đo đầu tiên.", minutes: sessionMinutes === 25 ? 5 : sessionMinutes === 45 ? 15 : 20, view: { name: "part", id: weakest?.part.id ?? "part1", mode: "exam" } as View, linkView: "part", linkId: weakest?.part.id ?? "part1", linkLabel: `Part ${weakest?.part.num ?? 1}` },
+    { title: weakest ? `Luyện Part ${weakest.part.num} (đang yếu nhất: ${weakest.pct}%)` : "Luyện Part 1 theo Bài đầu tiên", why: weakest ? "Ưu tiên Part có tỉ lệ đúng thấp nhất trong lịch sử làm bài thật của bạn." : "Chưa có điểm Part nào, bắt đầu Part 1 để lấy mốc đo đầu tiên.", minutes: sessionMinutes === 25 ? 5 : sessionMinutes === 45 ? 15 : 20, view: { name: "part", id: weakest?.part.id ?? "part1", mode: "exam" } as View, linkView: "part", linkId: weakest?.part.id ?? "part1", linkLabel: `Part ${weakest?.part.num ?? 1}` },
     { title: "Dictation 1 đoạn hội thoại", why: "Nghe chép conversation theo topic/cấp, gợi ý dần và chấm từng từ.", minutes: sessionMinutes === 75 ? 15 : 5, view: { name: "dictation" } as View, linkView: "dictation", linkId: "", linkLabel: "Dictation" },
-    ...(todayCards < state.dailyGoal ? [{ title: `Flashcards ${Math.max(0, state.dailyGoal - todayCards)} thẻ còn thiếu hôm nay`, why: `Mục tiêu ngày của chị là ${state.dailyGoal} thẻ; học ít nhưng đều mỗi ngày.`, minutes: 5, view: { name: "flashcards" } as View, linkView: "flashcards", linkId: "", linkLabel: "Flashcards SRS" }] : []),
+    ...(todayCards < state.dailyGoal ? [{ title: `Flashcards ${Math.max(0, state.dailyGoal - todayCards)} thẻ còn thiếu hôm nay`, why: `Mục tiêu ngày của bạn là ${state.dailyGoal} thẻ; học ít nhưng đều mỗi ngày.`, minutes: 5, view: { name: "flashcards" } as View, linkView: "flashcards", linkId: "", linkLabel: "Flashcards SRS" }] : []),
     ...(sessionMinutes === 75 ? [{ title: "Dịch Việt → Anh theo cấu trúc đang học", why: "Viết câu chủ động giúp nhớ cấu trúc sâu hơn chỉ chọn đáp án trắc nghiệm.", minutes: 10, view: { name: "translate", tenseId: nextTense.id } as View, linkView: "grammar", linkId: "", linkLabel: "Dịch Việt → Anh" }] : []),
   ];
   const planSteps: PlanStep[] = [];
@@ -1207,7 +1581,7 @@ function HomeView({ go, state, showToast }: ViewProps) {
       await queryClient.invalidateQueries({ queryKey: ["state"] });
       showToast(added ? `Đã thêm ${added} việc học hôm nay vào Todo` : "Buổi học hôm nay đã có trong Todo rồi");
     } catch {
-      showToast("Chưa thêm được vào Todo, chị thử lại giúp em");
+      showToast("Chưa thêm được vào Todo, thử lại nhé");
     } finally {
       setAddingPlan(false);
     }
@@ -1251,7 +1625,7 @@ function HomeView({ go, state, showToast }: ViewProps) {
       title: "Luyện 4 kỹ năng + Dictation",
       desc: "Listening, Reading, Speaking, Writing mức độ tăng dần",
       done: lessons.get("dictation")?.status === "done",
-      action: () => go({ name: "skills", tab: "listening" }),
+      action: () => go({ name: "skills" }),
       meta: "Nhiều dạng bài tập tương tác",
     },
     {
@@ -1267,11 +1641,127 @@ function HomeView({ go, state, showToast }: ViewProps) {
   return (
     <div className="grid gap-5">
       <PageHead
-        crumb="Trang chính"
-        title="Hôm nay học tiếp nhé, Hoài Anh"
-        sub="Bắt đầu buổi học hôm nay, các mục phụ nằm trong phần mở rộng bên dưới."
+        art={page === "plan" ? cuteGirlHeadphones : page === "roadmap" ? cuteBoyWave : page === "progress" ? cuteGirlFlower : undefined}
+        artAlt={page === "plan" ? "Cô bé tóc mây vàng đeo tai nghe" : page === "roadmap" ? "Cậu bé tóc mây xanh vẫy tay" : "Cô bé tóc mây vàng cầm hoa"}
+        title={page === "plan" ? "Buổi học hôm nay" : page === "roadmap" ? "Lộ trình học 6 bước" : page === "progress" ? "Tiến độ & kết quả" : "Hôm nay học tiếp nhé"}
+        sub={page === "plan" ? undefined : page === "roadmap" ? "6 bước từ nền tảng đến luyện đề." : page === "progress" ? undefined : undefined}
       />
 
+      {page === "hub" && (<>
+      <div className="grid grid-cols-2 gap-3 pt-1" aria-label="Thống kê học hôm nay">
+        <div className="paper-card cute-shadow border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
+          <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--accent-strong)]">
+            <BookOpen size={16} /> Từ đã học
+          </p>
+          <p className="mt-1 text-2xl font-bold">{fmtNum(knownCount)}<span className="text-base font-semibold text-[var(--dim)]">/{fmtNum(VOCAB.length)} từ</span></p>
+        </div>
+        <div className="paper-card-alt cute-shadow border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
+          <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--amber)]">
+            <Layers size={16} /> Thẻ đã ôn
+          </p>
+          <p className="mt-1 text-2xl font-bold">
+            {state.activity.reduce((n, a) => n + a.cardsReviewed, 0)}
+            <span className="text-base font-semibold text-[var(--dim)]"> thẻ</span>
+          </p>
+        </div>
+      </div>
+      <GoogleAccountCard compact />
+      </>)}
+      {(page === "hub" || page === "plan") && (<>
+        <Card className="washi overflow-hidden !p-0">
+          <div className="grid sm:grid-cols-[1.02fr_0.98fr] sm:items-stretch">
+            <div className="min-w-0 p-5 sm:p-7">
+              <p className="flex items-center gap-1.5 text-sm font-bold text-[var(--teal)]">
+                <HeartSticker size={14} /> {state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp bài đang dở"}
+              </p>
+              <h2 className="mt-1 text-xl font-bold leading-snug sm:text-2xl">
+                {foundationDone ? `${nextTense.en} — ${nextTense.vi}` : "Nền tảng cơ bản: phát âm & cấu trúc câu"}
+              </h2>
+              <p className="line-clamp-2 mt-1.5 leading-relaxed text-[var(--dim)]">
+                {foundationDone
+                  ? nextTense.common
+                  : "Bảng âm IPA, 6 mẫu cấu trúc câu và từ vựng cơ bản trước khi vào từng thì."}
+              </p>
+              <button
+                type="button"
+                onClick={() => (foundationDone ? go({ name: "tense", id: nextTense.id }) : go({ name: "foundation" }))}
+                className="btn-pop mt-4 inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--accent)] px-5 py-2.5 font-bold text-[var(--on-accent)] hover:bg-[var(--accent-strong)]"
+              >
+                <Play size={18} /> {state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp"}
+              </button>
+            </div>
+            <img
+              src={cuteHero}
+              alt="Cô bé váy xanh và cậu bé đeo tai nghe học cùng nhau bên bàn nhỏ"
+              width={920}
+              height={690}
+              className="h-60 w-full object-cover object-center sm:h-full sm:min-h-[250px]"
+            />
+          </div>
+        </Card>
+      {page === "hub" && (
+        <div className="grid gap-2.5">
+          <div className="flex flex-wrap gap-2" aria-label="Nhiệm vụ hôm nay">
+            <button type="button" onClick={() => go({ name: "flashcards" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--sky)] px-3.5 py-2 text-sm font-bold text-[var(--accent-strong)]">
+              <Layers size={15} /> Thẻ hôm nay {todayCards}/{state.dailyGoal}
+            </button>
+            <button type="button" onClick={() => go({ name: "flashcards" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--butter)] px-3.5 py-2 text-sm font-bold text-[var(--amber)]">
+              <BookOpen size={15} /> {dueCount} từ đến hạn
+            </button>
+            <button type="button" onClick={() => go({ name: "mistakes" })} className="btn-pop-soft inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-[var(--border)] bg-[var(--lilac)] px-3.5 py-2 text-sm font-bold text-[var(--coral)]">
+              <RotateCcw size={15} /> {openMistakes} lỗi chờ ôn
+            </button>
+            <span className="inline-flex min-h-11 items-center gap-1.5 rounded-full border-[1.5px] border-dashed border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-bold text-[var(--dim)]">
+              <Flame size={15} className="text-[var(--coral)]" /> Streak {streak} ngày
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <GhostBtn onClick={() => go({ name: "home", page: "plan" })}>
+              <CalendarCheck size={17} /> Buổi học hôm nay <ChevronRight size={16} />
+            </GhostBtn>
+            <GhostBtn onClick={() => go({ name: "home", page: "progress" })}>
+              <Trophy size={17} /> Tiến độ & kết quả <ChevronRight size={16} />
+            </GhostBtn>
+          </div>
+        </div>
+      )}
+      <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-lg font-bold">
+            <HeartSticker /> Từ vựng hôm nay
+          </h2>
+          <GhostBtn onClick={() => go({ name: "flashcards" })}>Ôn flashcards</GhostBtn>
+        </div>
+        
+        <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+          {[
+            ...VOCAB.filter((w) => {
+              const c = cardMapHome.get(w.id);
+              return c && ((c.dueDay !== null && c.dueDay <= today) || c.pinned);
+            }),
+            ...VOCAB.filter((w) => !cardMapHome.get(w.id)?.known),
+          ]
+            .filter((w, i, arr) => arr.findIndex((x) => x.id === w.id) === i)
+            .slice(0, 3)
+            .map((w) => (
+              <li
+                key={w.id}
+                className="flex items-center gap-3 border-b-2 border-dashed border-[var(--border)] px-1.5 py-2.5"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">
+                    {w.word} <span className="text-sm font-semibold text-[var(--dim)]">{w.ipa}</span>
+                  </span>
+                  <span className="block text-sm leading-snug text-[var(--dim)]">{w.meaning}</span>
+                </span>
+                <VoiceIconButton label={`Nghe từ ${w.word}`} wordId={w.id} />
+              </li>
+            ))}
+        </ul>
+      </Card>
+
+      </>)}
+      {page === "plan" && (<>
       <Card className="!border-[var(--accent)]">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -1290,10 +1780,7 @@ function HomeView({ go, state, showToast }: ViewProps) {
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] font-bold text-[var(--on-accent)]">{i + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{step.title} · {step.minutes} phút</span>
-                <details className="group mt-0.5">
-                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--accent)]">Vì sao học bước này <ChevronRight size={14} className="transition group-open:rotate-90" /></summary>
-                  <span className="block text-sm leading-relaxed text-[var(--dim)]">{step.why}</span>
-                </details>
+                  <span className="line-clamp-1 block text-sm text-[var(--dim)]">{step.why}</span>
               </span>
               <span className="col-span-2 justify-self-end sm:col-auto"><GhostBtn onClick={() => go(step.view)}>Bắt đầu <ChevronRight size={16} /></GhostBtn></span>
             </li>
@@ -1303,50 +1790,15 @@ function HomeView({ go, state, showToast }: ViewProps) {
           <PrimaryBtn onClick={() => void addPlanToTodo()} disabled={addingPlan}>
             <CalendarCheck size={17} /> {addingPlan ? "Đang thêm..." : "Thêm buổi học vào Todo hôm nay"}
           </PrimaryBtn>
-          <GhostBtn onClick={() => go({ name: "todo" })}>Mở Todo list</GhostBtn>
         </div>
       </Card>
 
-      {(dueCount > 0 || pinnedCount > 0 || openMistakes > 0) && (
-        <Card className="!bg-[var(--amber-soft)]">
-          <p className="font-bold">Nhắc ôn hôm nay</p>
-          <p className="mt-1 text-sm leading-relaxed">
-            {dueCount > 0 ? `${dueCount} từ đến hạn ôn SRS. ` : ""}
-            {pinnedCount > 0 ? `${pinnedCount} từ khó đã ghim. ` : ""}
-            {openMistakes > 0 ? `${openMistakes} lỗi sai chờ ôn lại.` : ""}
-          </p>
-          <div className="mt-2.5 flex flex-wrap gap-2">
-            {dueCount > 0 && <PrimaryBtn onClick={() => go({ name: "flashcards" })}>Ôn từ đến hạn</PrimaryBtn>}
-            {openMistakes > 0 && <GhostBtn onClick={() => go({ name: "mistakes" })}>Ôn lỗi sai</GhostBtn>}
-          </div>
-        </Card>
-      )}
       <Card>
-        <h2 className="mb-3 font-bold">Dùng thường xuyên</h2>
-        <div className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
-          {[
-            { label: "Luyện tập theo Part", desc: "Đa kỹ năng Part 1-7", view: { name: "practice" } as View, icon: <ClipboardList size={20} /> },
-            { label: "Todo list học", desc: `${state.todos.filter((t) => !t.done && t.dueDay !== null && t.dueDay <= today).length} việc đến hạn/quá hạn`, view: { name: "todo" } as View, icon: <CalendarCheck size={20} /> },
-            { label: "Flashcards đến hạn", desc: dueCount > 0 ? `${dueCount} từ chờ ôn SRS` : "Ôn theo hẹn 1-3-7-14-30 ngày", view: { name: "flashcards" } as View, icon: <Layers size={20} /> },
-            { label: "Dictation", desc: `${DICTATION.length} câu theo topic/cấp`, view: { name: "dictation" } as View, icon: <Volume2 size={20} /> },
-          ].map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => go(item.view)}
-              className="flex min-h-14 items-center gap-3 rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-left transition hover:border-[var(--accent-strong)]"
-            >
-              <span className="text-[var(--accent)]">{item.icon}</span>
-              <span className="min-w-0">
-                <span className="block font-semibold">{item.label}</span>
-                <span className="block text-sm text-[var(--dim)]">{item.desc}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-        {state.todos.some((t) => !t.done && t.dueDay !== null && t.dueDay <= today) && (
-          <div className="mt-3.5">
-            <p className="mb-2 text-sm font-semibold">Việc cần làm hôm nay</p>
+        <h2 className="flex items-center gap-2 text-lg font-bold">
+          <ListChecks size={20} className="text-[var(--accent)]" /> Việc cần làm hôm nay
+        </h2>
+        {state.todos.some((t) => !t.done && t.dueDay !== null && t.dueDay <= today) ? (
+          <div className="mt-3">
             <ul className="grid gap-1.5">
               {state.todos
                 .filter((t) => !t.done && t.dueDay !== null && t.dueDay <= today)
@@ -1361,64 +1813,14 @@ function HomeView({ go, state, showToast }: ViewProps) {
                 ))}
             </ul>
           </div>
+        ) : (
+          <p className="mt-1.5 text-sm text-[var(--dim)]">Chưa có việc nào đến hạn hôm nay.</p>
         )}
       </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
-        <Card className="!bg-[var(--accent)] !border-[var(--accent)] text-[var(--on-accent)]">
-          <p className="text-sm font-medium opacity-90">{state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp bài đang dở"}</p>
-          <h2 className="mt-1 text-xl font-bold sm:text-2xl">
-            {foundationDone ? `${nextTense.en} — ${nextTense.vi}` : "Nền tảng cơ bản: phát âm & cấu trúc câu"}
-          </h2>
-          <p className="mt-1.5 leading-relaxed opacity-90">
-            {foundationDone
-              ? nextTense.common
-              : "Bảng âm IPA, 6 mẫu cấu trúc câu và từ vựng cơ bản trước khi vào từng thì."}
-          </p>
-          <button
-            type="button"
-            onClick={() => (foundationDone ? go({ name: "tense", id: nextTense.id }) : go({ name: "foundation" }))}
-            className="mt-4 inline-flex min-h-11 items-center gap-2 rounded-[var(--radius)] bg-[var(--surface)] px-5 py-2.5 font-semibold text-[var(--accent-strong)] transition hover:opacity-90"
-          >
-            <Play size={18} /> {state.lessons.length === 0 ? "Bắt đầu học" : "Học tiếp"}
-          </button>
-        </Card>
-
-        <Card>
-          <div className="flex items-center justify-between">
-            <p className="font-semibold">Mục tiêu hôm nay</p>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--amber-soft)] px-3 py-1 text-sm font-semibold text-[var(--amber)]">
-              <Flame size={15} /> Streak {streak} ngày
-            </span>
-          </div>
-          <p className="mt-3 text-sm text-[var(--dim)]">
-            Flashcards hôm nay: <strong className="text-[var(--text)]">{todayCards}/{state.dailyGoal} thẻ</strong>
-          </p>
-          <div className="mt-2">
-            <ProgressBar value={(todayCards / Math.max(1, state.dailyGoal)) * 100} tone="amber" />
-          </div>
-          <p className="mt-3 text-sm text-[var(--dim)]">
-            Ghi nhớ từ vựng: <strong className="text-[var(--text)]">{memoryPct}%</strong> ({knownCount}/{VOCAB.length} từ đã thuộc)
-          </p>
-          <div className="mt-2">
-            <ProgressBar value={memoryPct} tone="green" />
-          </div>
-          <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
-            Tiến độ tính từ khi chị học trên web này.
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <PrimaryBtn onClick={() => go({ name: "flashcards" })}>
-              <Layers size={17} /> Ôn flashcards
-            </PrimaryBtn>
-            <GhostBtn onClick={() => go({ name: "dictation" })}>
-              <Volume2 size={17} /> Dictation
-            </GhostBtn>
-          </div>
-        </Card>
-      </div>
-
-      <Collapsible title="Lộ trình học 6 bước" sub="Mở để xem toàn bộ thứ tự học">
-        <p className="mb-4 text-sm text-[var(--dim)]">Đi theo thứ tự từ cơ bản nhất; bài xong có dấu tích xanh.</p>
+      </>)}
+      {page === "roadmap" && (<>
+        
         <ol className="grid gap-2">
           {roadmap.map((item) => (
             <li key={item.step}>
@@ -1440,9 +1842,31 @@ function HomeView({ go, state, showToast }: ViewProps) {
             </li>
           ))}
         </ol>
-      </Collapsible>
-
-      <Collapsible title="Tiến độ & kết quả gần đây" sub="7 ngày học và điểm mới nhất">
+      </>)}
+      {page === "progress" && (<>
+        <Card>
+          <div className="flex items-center justify-between">
+            <p className="font-semibold">Mục tiêu hôm nay</p>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--amber-soft)] px-3 py-1 text-sm font-semibold text-[var(--amber)]">
+              <Flame size={15} /> Streak {streak} ngày
+            </span>
+          </div>
+          <p className="mt-3 text-sm text-[var(--dim)]">
+            Flashcards hôm nay: <strong className="text-[var(--text)]">{todayCards}/{state.dailyGoal} thẻ</strong>
+          </p>
+          <div className="mt-2">
+            <ProgressBar value={(todayCards / Math.max(1, state.dailyGoal)) * 100} tone="amber" />
+          </div>
+          <p className="mt-3 text-sm text-[var(--dim)]">
+            Ghi nhớ từ vựng: <strong className="text-[var(--text)]">{memoryPct}%</strong> ({knownCount}/{VOCAB.length} từ đã thuộc)
+          </p>
+          <div className="mt-2">
+            <ProgressBar value={memoryPct} tone="green" />
+          </div>
+          <p className="mt-3 text-xs leading-relaxed text-[var(--dim)]">
+            Tiến độ từ dữ liệu học thật.
+          </p>
+        </Card>
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
@@ -1465,7 +1889,7 @@ function HomeView({ go, state, showToast }: ViewProps) {
               );
             })}
           </div>
-          <p className="mt-3 text-sm text-[var(--dim)]">Ngày có học được tô xanh; số thẻ là flashcards đã ôn trong ngày.</p>
+          
         </Card>
 
         <Card>
@@ -1496,7 +1920,7 @@ function HomeView({ go, state, showToast }: ViewProps) {
           )}
         </Card>
       </div>
-      </Collapsible>
+      </>)}
     </div>
   );
 }
@@ -1566,6 +1990,7 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const recognitionRef = useRef<{ stop: () => void } | null>(null);
+  const transcriptRef = useRef("");
   const recognitionSupported =
     typeof window !== "undefined" &&
     ("SpeechRecognition" in window || "webkitSpeechRecognition" in window);
@@ -1574,6 +1999,7 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
   const start = async () => {
     setError("");
     setTranscript("");
+    transcriptRef.current = "";
     setScore(null);
     setRecordUrl(null);
     try {
@@ -1620,7 +2046,8 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
               const alt = e.results[i]?.[0];
               if (alt) text += `${alt.transcript} `;
             }
-            setTranscript(text.trim());
+            transcriptRef.current = text.trim();
+            setTranscript(transcriptRef.current);
           };
           rec.onerror = () => {};
           try {
@@ -1632,7 +2059,7 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
         }
       }
     } catch {
-      setError("Chưa mở được micro. Chị cho phép trình duyệt dùng micro rồi thử lại nhé.");
+      setError("Chưa mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại nhé.");
     }
   };
 
@@ -1641,16 +2068,14 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
     recognitionRef.current?.stop();
     setRecording(false);
     window.setTimeout(() => {
-      setTranscript((current) => {
-        if (current) {
-          const pct = similarityPct(target, current);
-          setScore(pct);
-          setAttempts((n) => n + 1);
-          setHistory((h) => [{ target, heard: current, score: pct }, ...h].slice(0, 8));
-          onAttempt("pronunciation", `Phát âm IPA: ${target}${sound ? ` ${sound.symbol}` : ""}`, pct, 100);
-        }
-        return current;
-      });
+      const current = transcriptRef.current;
+      if (current) {
+        const pct = similarityPct(target, current);
+        setScore(pct);
+        setAttempts((n) => n + 1);
+        setHistory((h) => [{ target, heard: current, score: pct }, ...h].slice(0, 8));
+        onAttempt("pronunciation", `Phát âm IPA: ${target}${sound ? ` ${sound.symbol}` : ""}`, pct, 100);
+      }
     }, 650);
   };
 
@@ -1666,14 +2091,11 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
   return (
     <Card>
       <h2 className="mb-1 text-lg font-bold">Luyện đọc & ghi âm chấm điểm</h2>
-      <p className="mb-4 text-sm leading-relaxed text-[var(--dim)]">
-        Nghe mẫu đọc chậm, ghi âm đọc lại, máy nhận diện và chấm phần trăm đúng.
-        Đạt từ 80% mới qua từ tiếp theo; chưa đạt chị nghe mẫu, sửa khẩu hình và đọc lại.
-      </p>
+      <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-[var(--dim)]">Nghe mẫu → ghi âm → qua từ khi đạt ngưỡng. <span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">Cần ≥80%</span></p>
       {!recognitionSupported && (
         <p className="mb-4 rounded-[var(--radius)] bg-[var(--amber-soft)] px-4 py-3 leading-relaxed text-[var(--amber)]">
           Trình duyệt này chưa hỗ trợ nhận diện giọng nói nên chưa chấm % tự động được.
-          Chị vẫn ghi âm, nghe lại và so với giọng mẫu; muốn chấm tự động, chị mở bằng Chrome/Edge mới nhất nhé.
+          Vẫn ghi âm, nghe lại và so với giọng mẫu; muốn chấm tự động, mở bằng Chrome/Edge mới nhất.
         </p>
       )}
       <div className="flex flex-wrap items-center gap-3">
@@ -1735,8 +2157,8 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
       )}
       {recordUrl && (
         <div className="mt-4">
-          <p className="mb-1.5 text-sm font-semibold">Nghe lại giọng của chị</p>
-          <audio controls src={recordUrl} className="w-full" aria-label="Bản ghi phát âm của chị" />
+          <p className="mb-1.5 text-sm font-semibold">Nghe lại giọng của bạn</p>
+          <audio controls src={recordUrl} className="w-full" aria-label="Bản ghi phát âm của bạn" />
         </div>
       )}
       {score !== null && (
@@ -1755,7 +2177,7 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
             <p className="mt-1.5 text-sm leading-relaxed">
               Sai ở âm {sound?.symbol ?? pair?.label ?? ""} trong từ “{target}”.
               {pair ? ` Máy có thể đang nghe thành “${pair.a === target ? pair.b : pair.a}”.` : ""}{" "}
-              {pair?.tip ?? sound?.tip} Nghe mẫu chậm, đọc to từng âm rồi ghi âm lại nhé.
+              {pair?.tip ?? sound?.tip} Nghe mẫu chậm, đọc to từng âm rồi ghi âm lại.
             </p>
           )}
           <p className="mt-1.5 text-sm text-[var(--dim)]">Đã thử {attempts} lần cho từ này.</p>
@@ -1763,7 +2185,7 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
       )}
       {!transcript && recordUrl && recognitionSupported && !recording && (
         <p className="mt-3 text-sm text-[var(--dim)]">
-          Chưa nhận diện được giọng nói trong lượt này. Chị nghe lại bản ghi, đọc gần micro và rõ âm cuối hơn nhé.
+          Chưa nhận diện được giọng nói trong lượt này. Nghe lại bản ghi, đọc gần micro và rõ âm cuối hơn.
         </p>
       )}
       <div className="mt-4 flex flex-wrap gap-2">
@@ -1824,44 +2246,46 @@ function IpaPractice({ state, onAttempt }: ViewProps) {
   );
 }
 
-function FoundationView(props: ViewProps) {
-  const { go, state, onLesson } = props;
-  const lessons = lessonMap(state);
-  const done = lessons.get("foundation")?.status === "done";
-  const [tab, setTab] = useState<"sounds" | "patterns" | "words">("sounds");
+function FoundationView(props: ViewProps & { page: "hub" | "sounds" | "vowels" | "consonants" | "pairs" | "ipa" | "patterns" | "words" }) {
+  const { go, state, page } = props;
   const [built, setBuilt] = useState<Record<string, string[]>>({});
   const [checkedBuild, setCheckedBuild] = useState<Record<string, boolean>>({});
 
   return (
     <div className="grid gap-5">
       <PageHead
-        crumb="Lộ trình · Bước 1"
-        title="Nền tảng cơ bản"
-        sub="Phát âm và bảng âm IPA, cấu trúc câu cơ bản, từ vựng nền. Xong phần này chị vào từng thì một sẽ nhẹ hơn nhiều."
+        crumb="Lộ trình · Bước 1 · Nền tảng"
+        title={page === "sounds" ? "Phát âm & bảng âm IPA" : page === "vowels" ? "Nguyên âm IPA" : page === "consonants" ? "Phụ âm IPA" : page === "pairs" ? "Cặp âm dễ nhầm" : page === "ipa" ? "Luyện phát âm IPA" : page === "patterns" ? "Cấu trúc câu cơ bản" : page === "words" ? "Từ vựng cơ bản" : "Nền tảng cơ bản"}
+        sub={undefined}
       />
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Phần nền tảng">
-        <Chip active={tab === "sounds"} onClick={() => setTab("sounds")}>Phát âm & bảng âm</Chip>
-        <Chip active={tab === "patterns"} onClick={() => setTab("patterns")}>Cấu trúc câu</Chip>
-        <Chip active={tab === "words"} onClick={() => setTab("words")}>Từ vựng cơ bản</Chip>
-      </div>
+      {page === "hub" && (
+        <nav className="grid gap-2.5" aria-label="Phần nền tảng">
+          <NavCard title="Phát âm & bảng âm IPA" desc="Nguyên âm, phụ âm, cặp âm dễ nhầm, luyện phát âm" icon={<Volume2 size={20} />} bg="var(--sky)" onClick={() => go({ name: "foundation", page: "sounds" })} />
+          <NavCard title="Cấu trúc câu cơ bản" desc={`${SENTENCE_PATTERNS.length} mẫu câu nền, luyện ghép câu`} icon={<Shapes size={20} />} bg="var(--mint)" onClick={() => go({ name: "foundation", page: "patterns" })} />
+          <NavCard title="Từ vựng cơ bản" desc="16 từ nền dùng hằng ngày" icon={<BookOpen size={20} />} bg="var(--butter)" onClick={() => go({ name: "foundation", page: "words" })} />
+          <NavCard title="Bài giảng video" desc="Slide, giọng giảng, phụ đề song ngữ" icon={<Video size={20} />} bg="var(--lilac)" onClick={() => go({ name: "lectures" })} />
+          <NavCard title="Lộ trình 2 cấp độ" desc="Cấp 1 → Cấp 2" icon={<GraduationCap size={20} />} bg="var(--mint)" onClick={() => go({ name: "levels" })} />
+        </nav>
+      )}
+      {page === "sounds" && (
+        <nav className="grid gap-2.5" aria-label="Nhóm âm IPA">
+          <NavCard title="Nguyên âm IPA" desc={`${SOUNDS.filter((x) => x.kind === "Nguyên âm").length} âm IPA, bấm loa nghe chậm 3 từ ví dụ`} icon={<Volume2 size={20} />} bg="var(--sky)" onClick={() => go({ name: "foundation", page: "vowels" })} />
+          <NavCard title="Phụ âm IPA" desc={`${SOUNDS.filter((x) => x.kind === "Phụ âm").length} âm IPA, bấm loa nghe chậm 3 từ ví dụ`} icon={<Volume2 size={20} />} bg="var(--lilac)" onClick={() => go({ name: "foundation", page: "consonants" })} />
+          <NavCard title="Cặp âm dễ nhầm" desc={`${MINIMAL_PAIRS.length} cặp âm hay nhầm`} icon={<Ear size={20} />} bg="var(--butter)" onClick={() => go({ name: "foundation", page: "pairs" })} />
+          <NavCard title="Luyện phát âm IPA" desc="Nghe, đọc theo và chấm % giống âm mẫu" icon={<Mic size={20} />} bg="var(--mint)" onClick={() => go({ name: "foundation", page: "ipa" })} />
+        </nav>
+      )}
 
-      {tab === "sounds" && (
+      {(page === "vowels" || page === "consonants") && (
         <>
           <Card>
             <h2 className="mb-1 text-lg font-bold">Bảng âm IPA quan trọng</h2>
-            <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">
-              Bấm loa ở mỗi âm để nghe chậm 3 từ ví dụ, hoặc bấm từng từ. Cặp hay nhầm: /iː/–/ɪ/ và /θ/–/ð/.
-            </p>
+            
             <div className="grid gap-3">
-              {(["Nguyên âm", "Phụ âm"] as const).map((kind) => {
+              {([page === "vowels" ? "Nguyên âm" : "Phụ âm"] as const).map((kind) => {
                 const kindSounds = SOUNDS.filter((s) => s.kind === kind);
                 return (
-                  <Collapsible
-                    key={kind}
-                    title={kind}
-                    sub={`${kindSounds.length} âm IPA`}
-                    defaultOpen={kind === "Nguyên âm"}
-                  >
+                  <div key={kind}>
                     <div className="grid gap-2 sm:grid-cols-2">
                       {kindSounds.map((s) => {
                         const words = s.example.split(",").map((w) => w.trim());
@@ -1890,7 +2314,7 @@ function FoundationView(props: ViewProps) {
                                   type="button"
                                   aria-label={`Nghe từ ${w}`}
                                   onClick={() => IPA_AUDIO[w] && playAudioSequence([IPA_AUDIO[w]!], 0.8)}
-                                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
+                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium transition hover:border-[var(--accent)]"
                                 >
                                   <Volume2 size={14} className="text-[var(--accent)]" /> {w}
                                 </button>
@@ -1902,16 +2326,17 @@ function FoundationView(props: ViewProps) {
                         );
                       })}
                     </div>
-                  </Collapsible>
+                  </div>
                 );
               })}
             </div>
           </Card>
-
-          <Collapsible title="Cặp âm dễ nhầm — nghe so sánh" sub={`${MINIMAL_PAIRS.length} cặp âm hay nhầm`}>
-            <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">
-              Bấm Nghe so sánh để nghe hai từ liên tiếp đọc chậm, rồi bấm từng từ nghe riêng.
-            </p>
+        </>
+      )}
+      {page === "pairs" && (
+        <>
+          <Card>
+            
             <div className="grid gap-2.5 sm:grid-cols-2">
               {MINIMAL_PAIRS.map((pair) => (
                 <div key={`${pair.a}-${pair.b}`} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
@@ -1923,7 +2348,7 @@ function FoundationView(props: ViewProps) {
                         type="button"
                         aria-label={`Nghe từ ${w}`}
                         onClick={() => IPA_AUDIO[w] && playAudioSequence([IPA_AUDIO[w]!], 0.8)}
-                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-semibold transition hover:border-[var(--accent)]"
+                        className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-semibold transition hover:border-[var(--accent)]"
                       >
                         <Volume2 size={14} className="text-[var(--accent)]" /> {w}
                       </button>
@@ -1934,7 +2359,7 @@ function FoundationView(props: ViewProps) {
                       onClick={() =>
                         playAudioSequence([IPA_AUDIO[pair.a]!, IPA_AUDIO[pair.b]!].filter(Boolean), 0.8)
                       }
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-sm font-semibold text-[var(--on-accent)]"
+                      className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--accent)] px-3.5 py-1.5 text-sm font-semibold text-[var(--on-accent)]"
                     >
                       <Volume2 size={15} /> Nghe so sánh
                     </button>
@@ -1943,13 +2368,12 @@ function FoundationView(props: ViewProps) {
                 </div>
               ))}
             </div>
-          </Collapsible>
-
-          <IpaPractice {...props} />
+          </Card>
         </>
       )}
+      {page === "ipa" && <IpaPractice {...props} />}
 
-      {tab === "patterns" && (
+      {page === "patterns" && (
         <div className="grid gap-4">
           {SENTENCE_PATTERNS.map((p) => {
             const chosen = built[p.id] ?? [];
@@ -1970,7 +2394,7 @@ function FoundationView(props: ViewProps) {
                   className="flex min-h-12 flex-wrap items-center gap-2 rounded-[var(--radius)] border border-dashed border-[var(--border)] p-2.5"
                   aria-label="Câu đang ghép"
                 >
-                  {chosen.length === 0 && <span className="px-1 text-sm text-[var(--dim)]">Câu của chị sẽ hiện ở đây</span>}
+                  {chosen.length === 0 && <span className="px-1 text-sm text-[var(--dim)]">Câu của bạn sẽ hiện ở đây</span>}
                   {chosen.map((w, i) => (
                     <button
                       key={`${w}-${i}`}
@@ -1980,7 +2404,7 @@ function FoundationView(props: ViewProps) {
                         setBuilt((b) => ({ ...b, [p.id]: chosen.filter((_, j) => j !== i) }));
                         setCheckedBuild((c) => ({ ...c, [p.id]: false }));
                       }}
-                      className="min-h-10 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3 py-1.5 font-medium text-[var(--accent-strong)]"
+                      className="min-h-11 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3 py-1.5 font-medium text-[var(--accent-strong)]"
                     >
                       {w}
                     </button>
@@ -1993,7 +2417,7 @@ function FoundationView(props: ViewProps) {
                       type="button"
                       aria-label={`Thêm mảnh ${w}`}
                       onClick={() => setBuilt((b) => ({ ...b, [p.id]: [...chosen, w] }))}
-                      className="min-h-10 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:border-[var(--accent)]"
+                      className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 font-medium hover:border-[var(--accent)]"
                     >
                       {w}
                     </button>
@@ -2026,7 +2450,7 @@ function FoundationView(props: ViewProps) {
         </div>
       )}
 
-      {tab === "words" && (
+      {page === "words" && (
         <Card>
           <h2 className="mb-1 text-lg font-bold">Từ vựng cơ bản cho công việc</h2>
           <p className="mb-4 text-sm text-[var(--dim)]">16 từ nền dùng hằng ngày; từ nâng cao hơn nằm ở mục Từ vựng TOEIC.</p>
@@ -2046,19 +2470,15 @@ function FoundationView(props: ViewProps) {
         </Card>
       )}
 
+      {page === "hub" && (
       <div className="flex flex-wrap gap-2">
         <PrimaryBtn
-          onClick={() => {
-            onLesson("foundation", "done", 100);
-            go({ name: "grammar" });
-          }}
+          onClick={() => go({ name: "grammar" })}
         >
-          <Check size={17} /> {done ? "Đã xong nền tảng, sang ngữ pháp" : "Hoàn thành nền tảng & học bài tiếp theo"}
+          Học tiếp: Ngữ pháp & Dịch
         </PrimaryBtn>
-        <GhostBtn onClick={() => go({ name: "lectures" })}>
-          <Video size={17} /> Xem bài giảng video
-        </GhostBtn>
       </div>
+      )}
     </div>
   );
 }
@@ -2073,10 +2493,17 @@ function GrammarView({ go, state }: ViewProps) {
   return (
     <div className="grid gap-5">
       <PageHead
+        art={cuteThumbWriting}
+        artAlt="Cậu bé tóc mây cầm bút chì và giấy"
         crumb="Kiến thức · Ngữ pháp TOEIC"
-        title="Ngữ pháp: 12 thì, luyện từng thì một"
-        sub="12 thì là một ma trận: 3 thời gian (hiện tại, quá khứ, tương lai) × 4 dạng (đơn, tiếp diễn, hoàn thành, hoàn thành tiếp diễn). Lộ trình theo cấp: A2 thì đơn nền tảng, B1 mở rộng, B2 hoàn thành nâng cao. Mỗi thì có luyện tập nhanh nghe bíp chỗ trống và dịch Việt → Anh."
+        title="Ngữ pháp: 12 thì"
+        sub="3 thời gian × 4 dạng · học từng thì một."
       />
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Ngữ pháp và dịch">
+        <Chip active onClick={() => {}}>12 thì</Chip>
+        <Chip active={false} onClick={() => go({ name: "translate" })}>Dịch Việt → Anh</Chip>
+        <Chip active={false} onClick={() => go({ name: "chapters", scope: "grammar" })}>Chuyên đề Part 5-6</Chip>
+      </div>
       <div className="flex flex-wrap gap-2" aria-label="Lọc thì theo cấp độ">
         <Chip active={level === "Tất cả"} onClick={() => setLevel("Tất cả")}>
           Tất cả cấp · 12 thì
@@ -2135,14 +2562,6 @@ function GrammarView({ go, state }: ViewProps) {
           ))}
         </div>
       </Card>
-      <div className="flex flex-wrap gap-2">
-        <PrimaryBtn onClick={() => go({ name: "translate" })}>
-          <MessageSquareText size={17} /> Luyện dịch Việt → Anh
-        </PrimaryBtn>
-        <GhostBtn onClick={() => go({ name: "lectures", id: "lecture-present-simple" })}>
-          <Video size={17} /> Video bài giảng Present simple
-        </GhostBtn>
-      </div>
     </div>
   );
 }
@@ -2174,10 +2593,7 @@ function TenseView(props: ViewProps & { tenseId: string }) {
         sub={tense.use}
       />
       <p>
-        <TopicLevelTags
-          topic={classifyTopic(tense.practice.map((q) => q.q).join(" "))}
-          level={TENSE_LEVEL[tense.id] ?? "B1"}
-        />
+        <span className="rounded-full bg-[var(--butter)] px-3 py-1 text-xs font-bold text-[var(--amber)]">{CEFR_LABEL[TENSE_LEVEL[tense.id] ?? "B1"]}</span>
       </p>
 
       <Card>
@@ -2227,10 +2643,7 @@ function TenseView(props: ViewProps & { tenseId: string }) {
 
       <Card>
         <h2 className="mb-1 text-lg font-bold">Luyện tập nhanh</h2>
-        <p className="mb-3 text-sm text-[var(--dim)]">
-          Bấm <strong>Nghe câu</strong> để vừa nghe vừa làm: tới chỗ trống sẽ có tiếng bíp, không đọc đáp án trước.
-          Kiểm tra xong bấm lại để nghe trọn câu với đáp án đúng.
-        </p>
+
         <div className="grid gap-3">
           {tense.practice.map((q, i) => (
             <McqBlock
@@ -2240,7 +2653,8 @@ function TenseView(props: ViewProps & { tenseId: string }) {
               selected={answers[i] ?? null}
               checked={checked}
               speakable
-              showTags
+              mistakeSource={`Ngữ pháp: ${tense.vi}`}
+              existingMistake={state.mistakes.some((m) => m.question === q.q)}
               onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
             />
           ))}
@@ -2312,15 +2726,15 @@ function TenseView(props: ViewProps & { tenseId: string }) {
   );
 }
 
-function VocabView({ go, state }: ViewProps) {
+function VocabView({ go, state, page, topicParam, wordId }: ViewProps & { page: "hub" | "list" | "word"; topicParam?: string; wordId?: string }) {
   const queryClient = useQueryClient();
   const today = todaySaigon();
-  const [topic, setTopic] = useState("Tất cả");
+  const [topic, setTopic] = useState(topicParam ?? "Tất cả");
+  useEffect(() => { if (page === "list") setTopic(topicParam ?? "Tất cả"); }, [page, topicParam]);
   const [level, setLevel] = useState("Tất cả");
   const [onlyPinned, setOnlyPinned] = useState(false);
   const [onlyDue, setOnlyDue] = useState(false);
   const [query, setQuery] = useState("");
-  const [openId, setOpenId] = useState<string | null>(null);
   const [visibleCount, setVisibleCount] = useState(20);
   const cardMap = new Map(state.flashcards.map((c) => [c.wordId, c]));
 
@@ -2331,7 +2745,7 @@ function VocabView({ go, state }: ViewProps) {
         known: args.known,
         grade: args.known ? "good" : "forgot",
         day: today,
-        dueDay: addDays(today, args.known ? 3 : 1),
+        dueDay: nextSrsResult(cardMap.get(args.wordId)?.box ?? 0, args.known ? "good" : "forgot", today).dueDay,
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
@@ -2340,11 +2754,8 @@ function VocabView({ go, state }: ViewProps) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
 
-  const isDue = (wordId: string) => {
-    const c = cardMap.get(wordId);
-    return !c || !c.known || (c.dueDay !== null && c.dueDay <= today);
-  };
-  const filtered = VOCAB.filter(
+  const isDue = (wordId: string) => isReviewDue(cardMap.get(wordId), today);
+  const filtered = (page === "word" ? VOCAB.filter((w) => w.id === wordId) : VOCAB).filter(
     (w) =>
       (topic === "Tất cả" || w.topic === topic) &&
       (level === "Tất cả" || vocabLevel(w.word) === level) &&
@@ -2354,19 +2765,38 @@ function VocabView({ go, state }: ViewProps) {
         w.word.toLowerCase().includes(query.toLowerCase()) ||
         w.meaning.toLowerCase().includes(query.toLowerCase())),
   );
-  const knownCount = state.flashcards.filter((c) => c.known).length;
-  const pinnedCount = state.flashcards.filter((c) => c.pinned).length;
-  const dueCount = VOCAB.filter((w) => isDue(w.id)).length;
+  const vocabStats = getVocabDueStats(VOCAB, state.flashcards, today);
+  const knownCount = vocabStats.known;
+  const pinnedCount = vocabStats.pinned;
+  const dueCount = vocabStats.reviewDue;
   const topicCounts = countBy(VOCAB, (w) => w.topic);
-  const levelCounts = countBy(VOCAB, (w) => vocabLevel(w.word));
+  const levelCounts = countBy(topic === "Tất cả" ? VOCAB : VOCAB.filter((w) => w.topic === topic), (w) => vocabLevel(w.word));
 
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <PageHead
+        art={page === "hub" ? cuteGirlFlower : undefined}
+        artAlt="Cô bé tóc mây vàng cầm hoa"
         crumb="Kiến thức · Từ vựng TOEIC"
-        title="Từ vựng TOEIC theo chủ đề"
-        sub={`${VOCAB.length}/1.128 thẻ · thuộc ${knownCount} · đến hạn ${dueCount} · ghim ${pinnedCount}`}
+        title={page === "word" ? (VOCAB.find((w) => w.id === wordId)?.word ?? "Chi tiết từ") : page === "list" ? (topic !== "Tất cả" ? topic : "Danh sách từ vựng") : "Từ vựng TOEIC"}
+        sub={page === "list" && topic !== "Tất cả" ? `${filtered.length} từ trong chủ đề` : `${fmtNum(VOCAB.length)} thẻ · thuộc ${knownCount} · đến hạn ${dueCount}`}
       />
+      {page === "hub" && (
+        <nav className="grid gap-2.5" aria-label="Mục từ vựng">
+          <NavCard title="Nhiều cách học từ vựng" desc="Trắc nghiệm, điền khuyết, gõ từ, ghép nghĩa, dịch" icon={<Shuffle size={20} />} bg="var(--butter)" onClick={() => go({ name: "vocabModes" })} />
+          <NavCard title="Tìm & xem tất cả từ" desc={`${fmtNum(VOCAB.length)} từ/cụm`} icon={<Search size={20} />} bg="var(--sky)" onClick={() => go({ name: "vocab", page: "list" })} />
+          <h2 className="mt-2 text-lg font-bold">Chủ đề</h2><div className="grid gap-2.5 sm:grid-cols-2">
+          {VOCAB_TOPICS.map((t) => {
+            const items = VOCAB.filter((w) => w.topic === t);
+            const known = items.filter((w) => cardMap.get(w.id)?.known).length;
+            return (
+              <NavCard key={t} title={t} desc={`Đã thuộc ${known}/${items.length} từ`} meta={`${items.length} từ`} icon={<BookOpen size={20} />} onClick={() => go({ name: "vocab", page: "list", topic: t })} />
+            );
+          })}
+          </div>
+        </nav>
+      )}
+      {page === "list" && (<>
       <div className="flex min-w-0 flex-col gap-2.5 sm:flex-row sm:items-center">
         <label className="relative min-w-0 flex-1">
           <span className="sr-only">Tìm từ vựng</span>
@@ -2374,7 +2804,7 @@ function VocabView({ go, state }: ViewProps) {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Tìm từ tiếng Anh hoặc nghĩa tiếng Việt"
+            placeholder="Tìm từ hoặc nghĩa"
             className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-3"
           />
         </label>
@@ -2387,8 +2817,7 @@ function VocabView({ go, state }: ViewProps) {
           </GhostBtn>
         </div>
       </div>
-      <Collapsible title="Chủ đề & cấp độ" sub={topic !== "Tất cả" || level !== "Tất cả" ? `Đang lọc: ${topic} · ${level}` : `${VOCAB_TOPICS.length} chủ đề`}>
-        <h2 className="mb-2.5 font-bold">Bài học theo chủ đề & cấp độ</h2>
+      <FilterDetails label={topic !== "Tất cả" || level !== "Tất cả" ? `Lọc · ${topic} · ${level}` : "Lọc"}>
         <TopicLevelFilter
           topic={topic}
           level={level}
@@ -2396,7 +2825,7 @@ function VocabView({ go, state }: ViewProps) {
           onLevel={setLevel}
           topicCounts={topicCounts}
           levelCounts={levelCounts}
-          totalLabel={`${VOCAB.length} từ`}
+          totalLabel={`${topic === "Tất cả" ? VOCAB.length : VOCAB.filter((w) => w.topic === topic).length} từ`}
         />
         <div className="mt-3 flex flex-wrap gap-2">
           <Chip active={onlyDue} onClick={() => setOnlyDue((v) => !v)}>
@@ -2406,60 +2835,50 @@ function VocabView({ go, state }: ViewProps) {
             Từ khó đã ghim · {pinnedCount}
           </Chip>
         </div>
-        <div className="mt-3.5 grid gap-2.5 sm:grid-cols-2">
-          {VOCAB_TOPICS.map((t) => {
-            const items = VOCAB.filter((w) => w.topic === t);
-            const known = items.filter((w) => cardMap.get(w.id)?.known).length;
-            return (
-              <button
-                key={t}
-                type="button"
-                onClick={() => setTopic(t)}
-                className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3 text-left"
-                aria-label={`Học bài ${t}, đã thuộc ${known}/${items.length} từ`}
-              >
-                <span className="flex items-baseline justify-between gap-2 text-sm">
-                  <span className="font-semibold">{t}</span>
-                  <span className="shrink-0 text-[var(--dim)]">{known}/{items.length} từ</span>
-                </span>
-                <span className="mt-1.5 block">
-                  <ProgressBar value={items.length ? (known / items.length) * 100 : 0} tone="green" />
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </Collapsible>
+      </FilterDetails>
+      </>)}
 
-      {filtered.length === 0 ? (
+      {(page === "list" || page === "word") && (filtered.length === 0 ? (
         <Card>
           <p className="font-semibold">Không tìm thấy từ nào khớp.</p>
-          <p className="mt-1 text-sm text-[var(--dim)]">Chị thử từ khóa ngắn hơn hoặc chọn chủ đề Tất cả.</p>
+          <p className="mt-1 text-sm text-[var(--dim)]">Thử từ khóa ngắn hơn hoặc chọn chủ đề Tất cả.</p>
         </Card>
       ) : (
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2.5">
           {filtered.slice(0, visibleCount).map((w) => {
             const card = cardMap.get(w.id);
-            const open = openId === w.id;
+            const open = page === "word";
             return (
-              <div key={w.id} className="min-w-0 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+              <div key={w.id} className="cute-shadow min-w-0 rounded-[var(--radius)] border-2 border-[var(--border)] bg-[var(--surface)]">
+                <div className="flex w-full min-w-0 items-center gap-2 px-3 py-2.5">
                 <button
                   type="button"
-                  aria-expanded={open}
-                  onClick={() => setOpenId(open ? null : w.id)}
-                  className="flex w-full min-w-0 items-center gap-3 px-4 py-3.5 text-left"
+                  onClick={() => { if (page !== "word") go({ name: "vocab", page: "word", wordId: w.id, topic: w.topic }); }}
+                  className="flex min-w-0 flex-1 items-center gap-3 px-1 py-1 text-left"
                 >
                   <StatusIcon done={card?.known ?? false} started={!!card && !card.known} />
                   <span className="min-w-0 flex-1">
                     <span className="font-bold">{w.word}</span>{" "}
                     <span className="text-sm text-[var(--dim)]">{w.ipa} (Mỹ)</span>{" "}
                     <span className="text-sm italic text-[var(--dim)]">({w.pos})</span>
-                    <span className="block truncate text-sm text-[var(--dim)]">
-                      {w.meaning} · {w.topic}
+                    <span className="block text-sm leading-snug text-[var(--dim)]">
+                      {w.meaning}
                     </span>
                   </span>
-                  <ChevronRight size={18} className={`shrink-0 text-[var(--dim)] transition ${open ? "rotate-90" : ""}`} />
+                  {page !== "word" && <ChevronRight size={18} className="shrink-0 text-[var(--dim)]" />}
                 </button>
+                <VoiceIconButton label={`Nghe từ ${w.word}`} wordId={w.id} />
+                <button
+                  type="button"
+                  aria-label={card?.pinned ? `Bỏ ghim từ ${w.word}` : `Ghim từ khó ${w.word}`}
+                  aria-pressed={!!card?.pinned}
+                  disabled={pinMut.isPending}
+                  onClick={() => pinMut.mutate({ wordId: w.id, pinned: !card?.pinned })}
+                  className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${card?.pinned ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
+                >
+                  <Pin size={17} />
+                </button>
+                </div>
                 {open && (
                   <div className="grid gap-2.5 border-t border-[var(--border)] px-4 py-4 leading-relaxed">
                     <p><strong>Cách dùng:</strong> {w.usage}</p>
@@ -2508,26 +2927,23 @@ function VocabView({ go, state }: ViewProps) {
             </GhostBtn>
           )}
         </div>
-      )}
+      ))}
     </div>
   );
 }
 
-function FlashcardsView({ go, state, showToast }: ViewProps) {
+function FlashcardsView({ go, state, showToast, page }: ViewProps & { page: "study" | "filter" }) {
   const queryClient = useQueryClient();
   const today = todaySaigon();
   const cardMap = useMemo(() => new Map(state.flashcards.map((c) => [c.wordId, c])), [state.flashcards]);
   const todayCards = state.activity.find((a) => a.day === today)?.cardsReviewed ?? 0;
-  const knownCount = state.flashcards.filter((c) => c.known).length;
 
   const [topic, setTopic] = useState("Tất cả");
   const [level, setLevel] = useState("Tất cả");
   const [onlyPinned, setOnlyPinned] = useState(false);
-  const pinnedCount = state.flashcards.filter((c) => c.pinned).length;
-  const dueWords = VOCAB.filter((w) => {
-    const c = cardMap.get(w.id);
-    return !c || !c.known || (c.dueDay !== null && c.dueDay <= today);
-  });
+  const flashStats = getVocabDueStats(VOCAB, state.flashcards, today);
+  const pinnedCount = flashStats.pinned;
+  const dueCount = flashStats.reviewDue;
   const deck = useMemo(() => {
     const inScope = VOCAB.filter(
       (w) =>
@@ -2537,7 +2953,7 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
     );
     const due = inScope.filter((w) => {
       const c = cardMap.get(w.id);
-      return !c || !c.known || (c.dueDay !== null && c.dueDay <= today);
+      return !c || !c.known || isReviewDue(c, today);
     });
     const pinned = inScope.filter((w) => cardMap.get(w.id)?.pinned && !due.includes(w));
     const rest = inScope.filter((w) => !due.includes(w) && !pinned.includes(w));
@@ -2561,124 +2977,116 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
   });
   const word = deck[Math.min(index, deck.length - 1)] ?? VOCAB[0]!;
   const autoVoiceReady = useRef(false);
+  const loopVoiceRef = useRef(loopVoice);
+  loopVoiceRef.current = loopVoice;
+  useEffect(() => {
+    preloadVocabAudio(word.id);
+  }, [word.id]);
   useEffect(() => {
     try { window.localStorage.setItem("flashcard-auto-voice", autoVoice ? "on" : "off"); } catch { /* bỏ qua */ }
-    if (!autoVoice) { window.speechSynthesis?.cancel(); return; }
+    if (!autoVoice) { stopVocabAudio(); return; }
     // Lần mở đầu trình duyệt có thể chặn tự phát; từ thẻ thứ hai (sau thao tác) tự đọc từ.
     if (!autoVoiceReady.current) { autoVoiceReady.current = true; return; }
-    if (!flipped) playVocabAudio(word.id, "word", loopVoice);
-  }, [autoVoice, word.id, flipped, loopVoice]);
+    // Đổi mức lặp không tự phát lại: mức mới áp dụng từ lượt nghe sau.
+    if (!flipped) playVocabAudio(word.id, "word", loopVoiceRef.current);
+  }, [autoVoice, word.id, flipped]);
 
   const pinMut = useMutation({
     mutationFn: (pinned: boolean) => api.togglePinWord({ wordId: word.id, pinned }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
   const reviewMut = useMutation({
-    mutationFn: (grade: "forgot" | "hard" | "good" | "easy") => {
-      const prevBox = cardMap.get(word.id)?.box ?? 0;
-      const nextBox =
-        grade === "forgot"
-          ? 0
-          : grade === "hard"
-            ? Math.max(0, prevBox - 1)
-            : grade === "easy"
-              ? Math.min(prevBox + 2, 5)
-              : Math.min(prevBox + 1, 5);
-      return api.reviewFlashcard({
+    mutationFn: (grade: "forgot" | "hard" | "good" | "easy") =>
+      api.reviewFlashcard({
         wordId: word.id,
         known: grade !== "forgot",
         grade,
         day: today,
-        dueDay: addDays(today, SRS_INTERVALS[nextBox] ?? 1),
-      });
-    },
+        dueDay: nextSrsResult(cardMap.get(word.id)?.box ?? 0, grade, today).dueDay,
+      }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["state"] });
       setSessionDone((n) => n + 1);
       setFlipped(false);
       setIndex((i) => (i + 1 >= deck.length ? 0 : i + 1));
     },
-    onError: () => showToast("Chưa lưu được thẻ, chị thử lại giúp em"),
+    onError: () => showToast("Chưa lưu được thẻ, thử lại nhé"),
   });
 
   return (
     <div className="mx-auto grid w-full max-w-2xl min-w-0 gap-4">
       <PageHead
+        art={cuteGirlPurple}
+        artAlt="Cô bé tóc mây tím cầm quả dâu"
         crumb="Ôn tập · Flashcards"
-        title="Ôn tập Flashcards"
-        sub={`${todayCards}/${state.dailyGoal} thẻ hôm nay · ${dueWords.length} từ đến hạn · nhớ ${knownCount}/${VOCAB.length} từ`}
+        title={page === "filter" ? "Lọc thẻ & thống kê trí nhớ" : "Flashcards ôn đến hạn"}
+        sub={`${todayCards}/${state.dailyGoal} thẻ hôm nay · ${dueCount} ôn lại đến hạn · ${flashStats.unseen + flashStats.learning} từ mới/đang học`}
       />
+      {page === "study" && (<>
       {deck.length === 0 && (
-        <Card>
-          <p className="font-semibold">Chưa có thẻ nào trong bộ lọc này.</p>
-          <p className="mt-1 text-sm text-[var(--dim)]">
-            {onlyPinned
-              ? "Chị ghim từ khó ở danh sách từ vựng hoặc nút Ghim trên thẻ, rồi quay lại ôn riêng nhé."
-              : "Chị chọn chủ đề hoặc cấp khác giúp em nhé."}
-          </p>
+        <Card className="">
+          <CuteEmpty
+            title="Chưa có thẻ nào trong bộ lọc này"
+            desc={onlyPinned
+              ? "Ghim từ khó ở danh sách từ vựng hoặc nút Ghim trên thẻ, rồi quay lại ôn riêng."
+              : "Chọn chủ đề hoặc cấp khác để lấy thẻ mới."}
+          />
         </Card>
       )}
-      <div>
-        <div className="mb-1.5 flex justify-between text-sm font-medium">
-          <span>Tiến độ hôm nay</span>
-          <span>{todayCards}/{state.dailyGoal} thẻ</span>
-        </div>
-        <ProgressBar value={(todayCards / Math.max(1, state.dailyGoal)) * 100} tone="amber" />
-        {todayCards >= state.dailyGoal && (
-          <p className="mt-1.5 text-sm font-semibold text-[var(--green)]">
-            Đã đạt mục tiêu hôm nay. Ôn thêm vẫn được tính vào streak.
-          </p>
-        )}
-      </div>
+      <ProgressBar value={(todayCards / Math.max(1, state.dailyGoal)) * 100} tone="amber" />
 
       {deck.length > 0 && (<>
-      <div className="flex flex-wrap items-center gap-2" aria-label="Voice flashcard">
-        <VoiceButton primary label={`Nghe từ ${word.word}`} wordId={word.id} part="word" repeatCount={loopVoice} />
+      <div className="flex flex-nowrap items-center gap-2" aria-label="Voice flashcard">
+        <VoiceButton primary label="Nghe từ" wordId={word.id} part="word" repeatCount={loopVoice} />
         <VoiceButton label="Nghe ví dụ" wordId={word.id} part="example" repeatCount={loopVoice} />
-        <Chip active={autoVoice} onClick={() => setAutoVoice((v) => !v)}>
-          <Volume2 size={15} /> Tự phát voice {autoVoice ? "bật" : "tắt"}
-        </Chip>
-        <VoiceRepeatSelect
-          value={loopVoice}
-          onChange={(n) => {
-            setLoopVoice(n);
-            try { window.localStorage.setItem("flashcard-loop-voice", String(n)); } catch { /* bỏ qua */ }
-            stopVocabAudio(); // đổi mức lặp thì dừng lượt cũ, lượt nghe sau theo mức mới
-          }}
-        />
-        <span className="text-sm text-[var(--dim)]">
-          Giọng nữ Mỹ chuẩn · IPA Mỹ
-          {loopVoice !== 1 &&
-            (loopVoice === 0
-              ? " · voice lặp vô tận ∞, bấm Dừng để tắt"
-              : ` · voice lặp ${loopVoice} lần mỗi lượt nghe`)}
-        </span>
+        <details className="relative">
+          <summary aria-label="Cài đặt voice flashcard" className="btn-pop-soft flex h-11 w-11 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--accent-strong)]">
+            <Settings size={19} aria-hidden />
+          </summary>
+          <div className="absolute right-0 z-20 mt-2 grid w-64 gap-2 rounded-[16px] border border-[var(--border)] bg-[var(--surface)] p-3 shadow-[var(--shadow-lift)]">
+            <Chip active={autoVoice} onClick={() => setAutoVoice((v) => !v)}>
+              <Volume2 size={15} /> Tự phát voice {autoVoice ? "bật" : "tắt"}
+            </Chip>
+            <Chip active={topic !== "Tất cả" || level !== "Tất cả" || onlyPinned} onClick={() => go({ name: "flashcards", page: "filter" })}>
+              <Layers size={15} /> Lọc thẻ & thống kê
+            </Chip>
+            <VoiceRepeatSelect
+              value={loopVoice}
+              onChange={(n) => {
+                setLoopVoice(n);
+                try { window.localStorage.setItem("flashcard-loop-voice", String(n)); } catch { /* bỏ qua */ }
+                stopVocabAudio();
+              }}
+            />
+          </div>
+        </details>
       </div>
       <div className="flip-scene h-[360px]">
         <div className={`flip-inner ${flipped ? "flipped" : ""}`}>
-          <div className="flip-face flex w-full flex-col items-center justify-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-6 text-center">
+          <button type="button" tabIndex={flipped ? -1 : 0} aria-hidden={flipped} aria-label={`Lật thẻ xem nghĩa từ ${word.word}`} onClick={() => setFlipped(true)} className={`flip-face notebook-lines paper-card flex w-full flex-col items-center justify-center gap-2 border-2 border-[var(--border)] bg-[var(--surface)] p-6 text-center ${flipped ? "pointer-events-none" : ""}`}>
             <TopicLevelTags topic={word.topic} level={vocabLevel(word.word)} />
             {cardMap.get(word.id)?.pinned && (
               <span className="inline-flex items-center gap-1 rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">
                 <Pin size={12} /> Từ khó đã ghim
               </span>
             )}
-            <span className="text-4xl font-bold">{word.word}</span>
+            <span className="rounded-full bg-[var(--accent-soft)] px-5 py-1.5 text-4xl font-bold text-[var(--accent-strong)]">{word.word}</span>
             <span className="text-[var(--dim)]">{word.ipa} (IPA Mỹ) · ({word.pos})</span>
-            <span className="mt-2 flex flex-wrap justify-center gap-2">
-              <VoiceButton primary label="Nghe từ" wordId={word.id} part="word" repeatCount={loopVoice} />
-              <VoiceButton label="Nghe từ + ví dụ" wordId={word.id} part="both" repeatCount={loopVoice} />
-            </span>
-            <button
-              type="button"
-              aria-label={`Lật thẻ từ ${word.word} xem nghĩa`}
-              onClick={() => setFlipped(true)}
-              className="mt-2 min-h-11 rounded-full px-4 py-2 text-sm font-semibold text-[var(--accent)]"
-            >
-              Bấm để lật thẻ xem nghĩa & cách dùng
-            </button>
-          </div>
-          <div className="flip-face flip-back rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--surface)] p-5 leading-relaxed">
+          </button>
+          <div
+            role="button"
+            tabIndex={flipped ? 0 : -1}
+            aria-hidden={!flipped}
+            aria-label={`Lật lại mặt trước thẻ ${word.word}`}
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("button, a, input, select, textarea")) return;
+              setFlipped(false);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setFlipped(false); }
+            }}
+            className={`flip-face flip-back notebook-lines paper-card-alt cursor-pointer border-2 border-[var(--accent)] bg-[var(--surface)] p-5 pl-11 leading-relaxed ${flipped ? "" : "pointer-events-none"}`}
+          >
             <p className="text-xl font-bold">
               {word.word} <span className="text-base font-semibold text-[var(--accent-strong)]">— {word.meaning}</span>
             </p>
@@ -2688,18 +3096,6 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
               <span className="block text-sm text-[var(--dim)]">{word.exampleVi}</span>
             </p>
             <p className="mt-2.5 text-sm"><strong className="text-[var(--red)]">Lỗi hay sai:</strong> {word.mistake}</p>
-            <div className="mt-3 flex flex-wrap gap-2">
-              <VoiceButton primary label="Nghe từ" wordId={word.id} part="word" repeatCount={loopVoice} />
-              <VoiceButton label="Nghe ví dụ" wordId={word.id} part="example" repeatCount={loopVoice} />
-              <VoiceButton label="Nghe cả hai" wordId={word.id} part="both" repeatCount={loopVoice} />
-            </div>
-            <button
-              type="button"
-              onClick={() => setFlipped(false)}
-              className="mt-3 min-h-10 text-sm font-semibold text-[var(--accent)]"
-            >
-              Lật lại mặt trước
-            </button>
           </div>
         </div>
       </div>
@@ -2712,42 +3108,50 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
         >
           <Pin size={16} /> {cardMap.get(word.id)?.pinned ? "Bỏ ghim" : "Ghim từ khó"}
         </GhostBtn>
-        <span className="text-sm text-[var(--dim)]">
-          {SRS_BOX_LABEL[cardMap.get(word.id)?.box ?? 0]}
-          {cardMap.get(word.id)?.dueDay ? ` · hẹn ôn ${fmtDay(cardMap.get(word.id)!.dueDay!)}` : ""}
-        </span>
+        {flipped && (
+          <span className="text-sm text-[var(--dim)]">
+            {SRS_BOX_LABEL[cardMap.get(word.id)?.box ?? 0]}
+            {cardMap.get(word.id)?.dueDay ? ` · hẹn ôn ${fmtDay(cardMap.get(word.id)!.dueDay!)}` : ""}
+          </span>
+        )}
       </div>
-      <p className="text-sm font-medium text-[var(--dim)]">
-        Lật thẻ xem nghĩa rồi chọn mức nhớ, hệ thống hẹn ngày ôn lại:
-      </p>
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+      {!flipped ? (
+        <p className="text-center text-sm font-semibold text-[var(--dim)]">Nhớ nghĩa rồi chạm vào thẻ để lật, sau đó tự chấm mức nhớ.</p>
+      ) : (
+      <div className="grid grid-cols-4 gap-1.5 sm:gap-2.5">
         {(
           [
-            ["forgot", "Quên", "ôn lại sau 1 ngày", "border-[var(--red)] bg-[var(--red-soft)] text-[var(--red)]"],
-            ["hard", "Khó nhớ", "lùi mức, hẹn ngắn hơn", "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]"],
-            ["good", "Nhớ", "lên mức 3-7-14 ngày", "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"],
-            ["easy", "Rất nhớ", "nhảy mức, tới 30 ngày", "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]"],
+            ["forgot", "Quên", "border-[var(--red)] bg-[var(--red-soft)] text-[var(--red)]"],
+            ["hard", "Khó", "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]"],
+            ["good", "Nhớ", "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"],
+            ["easy", "Rất nhớ", "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]"],
           ] as const
-        ).map(([grade, label, sub, cls]) => (
+        ).map(([grade, label, cls]) => {
+          const next = nextSrsResult(cardMap.get(word.id)?.box ?? 0, grade, today);
+          const sub = `ôn lại ${fmtDay(next.dueDay)} · ${next.intervalDays} ngày`;
+          return (
           <button
             key={grade}
             type="button"
             disabled={reviewMut.isPending || deck.length === 0}
             onClick={() => reviewMut.mutate(grade)}
             aria-label={`${label} từ ${word.word}, ${sub}`}
-            className={`min-h-12 rounded-[var(--radius)] border px-3 py-2.5 font-semibold ${cls}`}
+            className={`btn-pop-soft min-h-12 rounded-[var(--radius)] border-2 px-1.5 py-2 font-bold sm:px-3 sm:py-2.5 ${cls}`}
           >
             {label}
-            <span className="block text-xs font-medium opacity-80">{sub}</span>
+            <span className="block text-[11px] font-medium leading-tight opacity-80">{sub}</span>
           </button>
-        ))}
+          );
+        })}
       </div>
+      )}
       <p className="text-center text-sm text-[var(--dim)]">
-        Thẻ {Math.min(index + 1, deck.length)}/{deck.length} trong lượt này · Đã ôn {sessionDone} thẻ từ lúc mở trang.
-        Thẻ đã thuộc sẽ quay lại theo lịch giãn cách 1-14 ngày.
+        Thẻ {Math.min(index + 1, deck.length)}/{deck.length} · đã ôn {sessionDone}
       </p>
       </>)}
-      <Collapsible title="Lọc thẻ & thống kê trí nhớ" sub={topic !== "Tất cả" || level !== "Tất cả" || onlyPinned ? `Đang lọc: ${topic} · ${level}${onlyPinned ? " · Đã ghim" : ""}` : "Chủ đề, cấp độ, từ ghim, lịch hẹn SRS"}>
+      </>)}
+      {page === "filter" && (
+      <Card>
         <h2 className="mb-2.5 font-bold">Lọc thẻ theo bài học chủ đề & cấp độ</h2>
         <TopicLevelFilter
           topic={topic}
@@ -2755,8 +3159,8 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
           onTopic={(v) => { setTopic(v); setIndex(0); setFlipped(false); }}
           onLevel={(v) => { setLevel(v); setIndex(0); setFlipped(false); }}
           topicCounts={countBy(VOCAB, (w) => w.topic)}
-          levelCounts={countBy(VOCAB, (w) => vocabLevel(w.word))}
-          totalLabel={`${VOCAB.length} từ`}
+          levelCounts={countBy(topic === "Tất cả" ? VOCAB : VOCAB.filter((w) => w.topic === topic), (w) => vocabLevel(w.word))}
+          totalLabel={`${topic === "Tất cả" ? VOCAB.length : VOCAB.filter((w) => w.topic === topic).length} từ`}
         />
         <div className="mt-3 flex flex-wrap gap-2">
           <Chip active={onlyPinned} onClick={() => { setOnlyPinned((v) => !v); setIndex(0); }}>
@@ -2764,6 +3168,9 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
           </Chip>
           <GhostBtn onClick={() => go({ name: "vocabModes" })}>
             <Shuffle size={16} /> Đổi cách học từ
+          </GhostBtn>
+          <GhostBtn onClick={() => go({ name: "settings" })}>
+            <Download size={16} /> Anki xuất / nhập thẻ
           </GhostBtn>
         </div>
         <h3 className="mb-2 mt-4 font-bold">Thống kê trí nhớ</h3>
@@ -2795,7 +3202,11 @@ function FlashcardsView({ go, state, showToast }: ViewProps) {
             .join(" · ")}
           .
         </p>
-      </Collapsible>
+        <div className="mt-4">
+          <PrimaryBtn onClick={() => go({ name: "flashcards", page: "study" })}>Ôn thẻ với bộ lọc này</PrimaryBtn>
+        </div>
+      </Card>
+      )}
       <div className="flex justify-center">
         <GhostBtn onClick={() => go({ name: "vocab" })}>
           <BookOpen size={16} /> Xem danh sách từ vựng
@@ -2821,10 +3232,11 @@ function shuffled<T>(items: T[], seed: number): T[] {
   return arr;
 }
 
-function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
+function VocabModesView({ go, state, onAttempt, onMistake, modeParam }: ViewProps & { modeParam?: VocabMode }) {
   const queryClient = useQueryClient();
   const today = todaySaigon();
-  const [mode, setMode] = useState<VocabMode>("meaning");
+  const [mode, setMode] = useState<VocabMode>(modeParam ?? "meaning");
+  useEffect(() => { if (modeParam) setMode(modeParam); }, [modeParam]);
   const [topic, setTopic] = useState("Tất cả");
   const [level, setLevel] = useState("Tất cả");
   const [scope, setScope] = useState<"all" | "due" | "pinned" | "mistakes">("all");
@@ -2846,7 +3258,7 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
 
   const pool = VOCAB.filter((w) => {
     const c = cardMap.get(w.id);
-    const due = !c || !c.known || (c.dueDay !== null && c.dueDay <= today);
+    const due = !c || !c.known || isReviewDue(c, today);
     return (
       (topic === "Tất cả" || w.topic === topic) &&
       (level === "Tất cả" || vocabLevel(w.word) === level) &&
@@ -2885,7 +3297,7 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
         known: args.ok,
         grade: args.ok ? "good" : "forgot",
         day: today,
-        dueDay: addDays(today, args.ok ? 3 : 1),
+        dueDay: nextSrsResult(cardMap.get(args.wordId)?.box ?? 0, args.ok ? "good" : "forgot", today).dueDay,
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
@@ -2945,35 +3357,21 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
         crumb="Từ vựng · Nhiều cách học"
-        title="Học từ vựng nhiều cách"
-        sub={`${VOCAB.length}/1.128 thẻ · chia bài học theo chủ đề công sở và cấp A2/B1/B2. Làm đúng được tính vào SRS hẹn ôn 1-3-7-14-30 ngày; làm sai tự gom vào Ôn lỗi và hẹn ôn lại sau 1 ngày.`}
+        title={modeParam ? ({ meaning: "Trắc nghiệm nghĩa", cloze: "Điền khuyết vào câu", type: "Gõ từ theo nghĩa", match: "Ghép nghĩa", translate: "Dịch ví dụ Việt → Anh" } as Record<VocabMode, string>)[mode] : "Học từ vựng nhiều cách"}
+        sub={undefined}
       />
-      <div className="flex flex-wrap gap-2" aria-label="Chọn cách học từ vựng">
-        {(
-          [
-            ["meaning", "Trắc nghiệm nghĩa"],
-            ["cloze", "Điền khuyết vào câu"],
-            ["type", "Gõ từ theo nghĩa"],
-            ["match", "Ghép nghĩa"],
-            ["translate", "Dịch ví dụ Việt → Anh"],
-          ] as [VocabMode, string][]
-        ).map(([m, label]) => (
-          <Chip key={m} active={mode === m} onClick={() => resetRound(m)}>
-            {label}
-          </Chip>
-        ))}
-        <GhostBtn onClick={() => go({ name: "flashcards" })}>
-          <Layers size={16} /> Flashcards SRS
-        </GhostBtn>
-        <GhostBtn onClick={() => go({ name: "vocabDictation" })}>
-          <Headphones size={16} /> Nghe viết từ
-        </GhostBtn>
-        <GhostBtn onClick={() => go({ name: "vocab" })}>
-          <BookOpen size={16} /> Danh sách từ & bài học
-        </GhostBtn>
-      </div>
+      {!modeParam && (
+        <nav className="grid gap-2.5 sm:grid-cols-2" aria-label="Chọn cách học từ vựng">
+          <NavCard title="Trắc nghiệm nghĩa" desc="Chọn nghĩa đúng của từ" icon={<CheckCircle2 size={20} />} bg="var(--sky)" onClick={() => go({ name: "vocabModes", mode: "meaning" })} />
+          <NavCard title="Điền khuyết vào câu" desc="Điền từ còn thiếu trong câu ví dụ" icon={<PenLine size={20} />} bg="var(--mint)" onClick={() => go({ name: "vocabModes", mode: "cloze" })} />
+          <NavCard title="Gõ từ theo nghĩa" desc="Nhìn nghĩa tiếng Việt, gõ từ tiếng Anh" icon={<MessageSquareText size={20} />} bg="var(--butter)" onClick={() => go({ name: "vocabModes", mode: "type" })} />
+          <NavCard title="Ghép nghĩa" desc="Ghép từ tiếng Anh với nghĩa tiếng Việt" icon={<Shuffle size={20} />} bg="var(--lilac)" onClick={() => go({ name: "vocabModes", mode: "match" })} />
+          <NavCard title="Dịch ví dụ Việt → Anh" desc="Dịch câu ví dụ, chấm theo từng từ" icon={<Library size={20} />} bg="var(--accent-soft)" onClick={() => go({ name: "vocabModes", mode: "translate" })} />
+        </nav>
+      )}
+      {modeParam && (<>
 
-      <Card>
+      <FilterDetails label={topic !== "Tất cả" || level !== "Tất cả" || scope !== "all" ? `Lọc · ${topic} · ${level}` : "Lọc"}>
         <TopicLevelFilter
           topic={topic}
           level={level}
@@ -2986,8 +3384,8 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
             resetRound();
           }}
           topicCounts={countBy(VOCAB, (w) => w.topic)}
-          levelCounts={countBy(VOCAB, (w) => vocabLevel(w.word))}
-          totalLabel={`${VOCAB.length} từ`}
+          levelCounts={countBy(topic === "Tất cả" ? VOCAB : VOCAB.filter((w) => w.topic === topic), (w) => vocabLevel(w.word))}
+          totalLabel={`${topic === "Tất cả" ? VOCAB.length : VOCAB.filter((w) => w.topic === topic).length} từ`}
         />
         <div className="mt-3 flex flex-wrap gap-2" aria-label="Chọn nhóm từ để ôn">
           {(
@@ -3010,21 +3408,18 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
             </Chip>
           ))}
         </div>
-        <p className="mt-2.5 text-sm text-[var(--dim)]">
-          Nhóm đang chọn có {pool.length} từ · mỗi lượt {roundSize} từ · điểm lượt này {score}/
-          {mode === "match" ? matched.size : Math.min(index + (selected !== null || typedResult ? 1 : 0), items.length)}.
-        </p>
-      </Card>
+        <p className="text-sm text-[var(--dim)]">{pool.length} từ · lượt {roundSize} từ · điểm {score}</p>
+      </FilterDetails>
 
       {items.length === 0 || !item ? (
         <Card>
           <p className="font-semibold">Chưa có từ nào trong nhóm này.</p>
           <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
             {scope === "pinned"
-              ? "Chị ghim từ khó ở danh sách từ vựng hoặc Flashcards, rồi quay lại ôn riêng nhé."
+              ? "Ghim từ khó ở danh sách từ vựng hoặc Flashcards, rồi quay lại ôn riêng."
               : scope === "mistakes"
                 ? "Chưa có lỗi từ vựng nào đang chờ ôn. Làm sai ở các cách học trên sẽ tự gom vào đây."
-                : "Chị chọn chủ đề, cấp hoặc nhóm khác giúp em nhé."}
+                : "Chọn chủ đề, cấp hoặc nhóm khác."}
           </p>
         </Card>
       ) : mode === "match" ? (
@@ -3094,7 +3489,7 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
           </div>
           {matchWrong && (
             <p role="alert" className="mt-3 font-medium text-[var(--red)]">
-              Chưa đúng cặp này. Từ đó đã lưu vào Ôn lỗi, chị thử nghĩa khác nhé.
+              Chưa đúng cặp này. Từ đó đã lưu vào Ôn lỗi, thử nghĩa khác.
             </p>
           )}
           {matched.size >= items.length && (
@@ -3235,7 +3630,7 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
               )}
               <label className="mt-3.5 block">
                 <span className="mb-1.5 block text-sm font-semibold">
-                  {mode === "type" ? "Từ tiếng Anh" : "Câu tiếng Anh của chị"}
+                  {mode === "type" ? "Từ tiếng Anh" : "Câu tiếng Anh của bạn"}
                 </span>
                 <input
                   {...FIELDS.recordMistake.userAnswer}
@@ -3310,13 +3705,15 @@ function VocabModesView({ go, state, onAttempt, onMistake }: ViewProps) {
           )}
         </Card>
       )}
+      </>)}
     </div>
   );
 }
 
 function TranslateView(props: ViewProps & { initialTenseId?: string }) {
-  const { onAttempt, onMistake, showToast } = props;
+  const { go, onAttempt, onMistake, showToast } = props;
   const [tenseId, setTenseId] = useState(props.initialTenseId ?? "all");
+  useEffect(() => { if (props.initialTenseId) { setTenseId(props.initialTenseId); setIndex(0); } }, [props.initialTenseId]);
   const pool = useMemo(
     () =>
       TENSES.filter((t) => tenseId === "all" || t.id === tenseId).flatMap((t) =>
@@ -3355,7 +3752,7 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
     onError: () => {
       setResult({
         correct: false,
-        feedback: "Chưa chấm tự động được lúc này. Chị đối chiếu với câu mẫu bên dưới giúp em.",
+        feedback: "Chưa chấm tự động được lúc này. Đối chiếu với câu mẫu bên dưới.",
         sample: item.sample,
       });
       showToast("Chấm tự động chưa chạy, đã hiện câu mẫu");
@@ -3374,17 +3771,23 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
         crumb="Kiến thức · Luyện dịch"
-        title="Dịch tiếng Việt → tiếng Anh"
-        sub="Dịch theo đúng cấu trúc thì đang luyện. Chấm tự động chỉ rõ lỗi thì, giới từ và mạo từ."
+        title={props.initialTenseId ? `Dịch Việt → Anh · ${tenseId === "all" ? "Tất cả các thì" : TENSES.find((t) => t.id === tenseId)?.vi ?? ""}` : "Dịch Việt → Anh"}
+        sub={undefined}
       />
-      <div className="flex flex-wrap gap-2" aria-label="Chọn thì để luyện dịch">
-        <Chip active={tenseId === "all"} onClick={() => { setTenseId("all"); setIndex(0); }}>Tất cả các thì</Chip>
-        {TENSES.map((t) => (
-          <Chip key={t.id} active={tenseId === t.id} onClick={() => { setTenseId(t.id); setIndex(0); }}>
-            {t.vi}
-          </Chip>
-        ))}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Ngữ pháp và dịch">
+        <Chip active={false} onClick={() => go({ name: "grammar" })}>12 thì</Chip>
+        <Chip active onClick={() => {}}>Dịch Việt → Anh</Chip>
+        <Chip active={false} onClick={() => go({ name: "chapters", scope: "grammar" })}>Chuyên đề Part 5-6</Chip>
       </div>
+      {!props.initialTenseId && (
+        <nav className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3" aria-label="Chọn thì để luyện dịch">
+          <NavCard title="Tất cả các thì" desc="Trộn câu dịch của cả 12 thì" icon={<Shuffle size={20} />} bg="var(--accent-soft)" onClick={() => go({ name: "translate", tenseId: "all" })} />
+          {TENSES.map((t) => (
+            <NavCard key={t.id} title={t.vi} desc={`${t.en} · ${t.formula.aff}`} meta={`${t.translations.length} câu`} icon={<MessageSquareText size={20} />} onClick={() => go({ name: "translate", tenseId: t.id })} />
+          ))}
+        </nav>
+      )}
+      {props.initialTenseId && (<>
 
       <Card>
         <p className="text-sm font-semibold text-[var(--accent-strong)]">
@@ -3393,7 +3796,7 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
         <p className="mt-2 text-lg font-medium leading-relaxed">{item.vi}</p>
         <p className="mt-1 text-sm text-[var(--dim)]">Gợi ý: {item.hint}</p>
         <label className="mt-4 block">
-          <span className="mb-1.5 block text-sm font-semibold">Câu tiếng Anh của chị</span>
+          <span className="mb-1.5 block text-sm font-semibold">Câu tiếng Anh</span>
           <textarea
             {...FIELDS.gradeTranslation.student}
             value={text}
@@ -3412,7 +3815,7 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
             disabled={gradeMut.isPending}
             onClick={() => {
               if (!text.trim()) {
-                setError("Chị viết câu dịch trước rồi bấm Kiểm tra nhé.");
+                setError("Viết câu dịch trước rồi bấm Kiểm tra.");
                 return;
               }
               gradeMut.mutate();
@@ -3438,7 +3841,7 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
             className={`mt-3.5 rounded-[var(--radius)] p-4 leading-relaxed ${result.correct ? "bg-[var(--green-soft)]" : "bg-[var(--amber-soft)]"}`}
           >
             <p className={`font-bold ${result.correct ? "text-[var(--green)]" : "text-[var(--amber)]"}`}>
-              {result.correct ? "Đúng rồi." : "Chưa đúng, sửa một chút nhé."}
+              {result.correct ? "Đúng rồi." : "Chưa đúng, sửa một chút."}
             </p>
             <p className="mt-1">{result.feedback}</p>
             <p className="mt-2"><strong>Câu mẫu:</strong> {result.sample}</p>
@@ -3446,6 +3849,7 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
         )}
         <p className="mt-3.5 text-sm text-[var(--dim)]">Câu {Math.min(index + 1, pool.length)}/{pool.length} trong nhóm này.</p>
       </Card>
+      </>)}
     </div>
   );
 }
@@ -3458,15 +3862,6 @@ function TranslateView(props: ViewProps & { initialTenseId?: string }) {
 // Mỗi Part luyện liên kết nhiều kỹ năng trên cùng dữ liệu của Part đó:
 // từ vựng/cụm, nghe, điền khuyết, dictation, trắc nghiệm thi thật, dịch,
 // nói/ghi âm, ôn lỗi. Ghi rõ kỹ năng chính/phụ cho từng chế độ.
-const PART_SKILLS: Record<number, { main: string; sub: string }> = {
-  1: { main: "Nghe mô tả tranh", sub: "Từ vựng bối cảnh · nói mô tả tranh" },
-  2: { main: "Nghe hỏi–đáp", sub: "Phản xạ hội thoại · từ vựng câu hỏi" },
-  3: { main: "Nghe hội thoại", sub: "Đọc câu hỏi nhanh · suy luận · bảng biểu" },
-  4: { main: "Nghe bài nói", sub: "Ghi chú ý chính · từ vựng thông báo" },
-  5: { main: "Ngữ pháp + từ vựng câu", sub: "Đọc nhanh · collocation · giới từ" },
-  6: { main: "Đọc đoạn + ngữ pháp ngữ cảnh", sub: "Câu nối mạch · từ vựng văn bản" },
-  7: { main: "Đọc hiểu", sub: "Quét thông tin · suy luận · đồng nghĩa" },
-};
 
 const MODE_DEFS: { id: PartMode; label: string; main: string; sub: string }[] = [
   { id: "exam", label: "Thi thật trắc nghiệm", main: "Kỹ năng chính của Part", sub: "Bấm giờ tự quản · transcript sau khi nộp" },
@@ -3573,6 +3968,7 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
   const [recording, setRecording] = useState(false);
   const [recordUrl, setRecordUrl] = useState<string | null>(null);
   const [heard, setHeard] = useState("");
+  const heardRef = useRef("");
   const [error, setError] = useState("");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -3583,6 +3979,7 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
 
   useEffect(() => {
     setHeard("");
+    heardRef.current = "";
     setRecordUrl(null);
     setError("");
   }, [sentence]);
@@ -3590,6 +3987,7 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
   const start = async () => {
     setError("");
     setHeard("");
+    heardRef.current = "";
     setRecordUrl(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -3624,7 +4022,8 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
               const alt = e.results[i]?.[0];
               if (alt) text += `${alt.transcript} `;
             }
-            setHeard(text.trim());
+            heardRef.current = text.trim();
+            setHeard(heardRef.current);
           };
           rec.onerror = () => {};
           try {
@@ -3636,7 +4035,7 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
         }
       }
     } catch {
-      setError("Chưa mở được micro. Chị cho phép trình duyệt dùng micro rồi thử lại nhé.");
+      setError("Chưa mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại nhé.");
     }
   };
 
@@ -3645,13 +4044,11 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
     recognitionRef.current?.stop();
     setRecording(false);
     window.setTimeout(() => {
-      setHeard((current) => {
-        if (current) {
-          const result = wordDiff(sentence, current);
-          onAttempt("speaking-practice", `Luyện nói Part: ${sentence.slice(0, 40)}...`, result.pct, 100);
-        }
-        return current;
-      });
+      const current = heardRef.current;
+      if (current) {
+        const result = wordDiff(sentence, current);
+        onAttempt("speaking-practice", `Luyện nói Part: ${sentence.slice(0, 40)}...`, result.pct, 100);
+      }
     }, 600);
   };
 
@@ -3659,7 +4056,7 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
     <div className="mt-4">
       {!supported && (
         <p className="mb-3 rounded-[var(--radius)] bg-[var(--amber-soft)] px-3.5 py-2.5 text-sm text-[var(--amber)]">
-          Trình duyệt chưa hỗ trợ nhận diện giọng nói. Chị vẫn ghi âm/nghe lại được; chấm % tự động cần Chrome/Edge mới.
+          Trình duyệt chưa hỗ trợ nhận diện giọng nói. Vẫn ghi âm/nghe lại được; chấm % tự động cần Chrome/Edge mới.
           Điểm % ở đây là tỉ lệ từ máy nhận diện khớp câu mẫu, không phải điểm phát âm từng âm vị.
         </p>
       )}
@@ -3681,7 +4078,7 @@ function RecordSentence({ sentence, onAttempt }: { sentence: string; onAttempt: 
       {error && <p role="alert" className="mt-2 font-medium text-[var(--red)]">{error}</p>}
       {recordUrl && (
         <div className="mt-3">
-          <p className="mb-1.5 text-sm font-semibold">Nghe lại giọng của chị</p>
+          <p className="mb-1.5 text-sm font-semibold">Nghe lại giọng của bạn</p>
           <audio controls src={recordUrl} className="w-full" aria-label="Bản ghi giọng nói" />
         </div>
       )}
@@ -3773,7 +4170,7 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
             </li>
           ))}
         </ul>
-        {words.length === 0 && <p className="text-sm text-[var(--dim)]">Chưa trích được từ vựng cho Part này, chị vào mục Từ vựng TOEIC học theo chủ đề nhé.</p>}
+        {words.length === 0 && <p className="text-sm text-[var(--dim)]">Chưa trích được từ vựng cho Part này, vào mục Từ vựng TOEIC học theo chủ đề.</p>}
       </Card>
     );
   }
@@ -3815,7 +4212,7 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
         <p className="text-sm font-semibold text-[var(--accent-strong)]">Câu {index % items.length + 1}/{items.length} · từ khóa: {item.word} ({item.meaning})</p>
         <p className="mt-2 text-lg font-medium leading-relaxed">Dịch sang tiếng Anh: “{item.exampleVi}”</p>
         <p className="mt-1 text-sm text-[var(--dim)]">Cách dùng cần nhớ: {item.usage}</p>
-        <label className="mt-4 block text-sm font-semibold" htmlFor="part-translate-input">Câu dịch của chị</label>
+        <label className="mt-4 block text-sm font-semibold" htmlFor="part-translate-input">Câu dịch của bạn</label>
         <textarea
           id="part-translate-input"
           {...FIELDS.gradeTranslation.student}
@@ -3843,7 +4240,7 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
                   onMistake({ source: `Part ${part.num}: Dịch`, question: item.exampleVi, correctAnswer: result.sample, userAnswer: typedTranslate.trim(), explain: result.feedback });
                 }
               } catch {
-                setGradeResult({ correct: false, feedback: "Chưa chấm tự động được, chị đối chiếu câu mẫu giúp em nhé.", sample: item.example });
+                setGradeResult({ correct: false, feedback: "Chưa chấm tự động được, đối chiếu câu mẫu.", sample: item.example });
               } finally {
                 setGrading(false);
               }
@@ -3871,7 +4268,7 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
     return (
       <Card>
         {header}
-        <p className="text-[var(--dim)]">Part này chưa trích được câu mẫu cho chế độ này. Chị chọn chế độ khác giúp em nhé.</p>
+        <p className="text-[var(--dim)]">Part này chưa trích được câu mẫu cho chế độ này. Chọn chế độ khác.</p>
       </Card>
     );
   }
@@ -3924,7 +4321,7 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
         {hint >= 1 && <p className="mt-2 text-sm">Gợi ý 1: Câu có {words.length} từ, bắt đầu bằng “{words[0]}”.</p>}
         {hint >= 2 && <p className="mt-1 text-sm">Gợi ý 2: Nửa đầu câu là “{words.slice(0, Math.ceil(words.length / 2)).join(" ")} …”</p>}
         {hint >= 3 && <p className="mt-1 text-sm">Gợi ý 3: Từ cuối câu là “{words[words.length - 1]}”.</p>}
-        <label className="mt-4 block text-sm font-semibold" htmlFor="part-dictation-input">Câu chị nghe được</label>
+        <label className="mt-4 block text-sm font-semibold" htmlFor="part-dictation-input">Câu nghe được</label>
         <textarea
           id="part-dictation-input"
           {...FIELDS.recordMistake.userAnswer}
@@ -3943,7 +4340,7 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
                 const result = wordDiff(sentence.text, typed);
                 onAttempt(`part${part.num}-dictation`, `Dictation Part ${part.num}`, result.pct, 100);
                 if (result.pct < 100) {
-                  onMistake({ source: `Part ${part.num}: Dictation`, question: "Nghe chép câu trong bài", correctAnswer: sentence.text, userAnswer: typed.trim(), explain: `Đúng ${result.pct}% số từ. Nghe lại và chú ý từ tô đỏ.` });
+                  onMistake({ source: `Part ${part.num}: Dictation`, question: `Nghe chép câu trong bài: ${sentence.text}`, correctAnswer: sentence.text, userAnswer: typed.trim(), explain: `Đúng ${result.pct}% số từ. Nghe lại và chú ý từ tô đỏ.` });
                 }
               }}
             >
@@ -3964,7 +4361,19 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
                 </span>
               ))}
             </p>
-            <p className="mt-2 text-sm text-[var(--dim)]">Transcript đầy đủ: {sentence.text}</p>
+            <p className="mt-2 text-sm text-[var(--dim)]">Transcript đầy đủ: <TappableText text={sentence.text} /></p>
+            {diff.pct < 100 && (
+              <div className="mt-3">
+                <MistakeCardButton
+                  source={`Part ${part.num}: Dictation`}
+                  question={`Nghe chép câu trong bài: ${sentence.text}`}
+                  correctAnswer={sentence.text}
+                  userAnswer={typed.trim()}
+                  explain={`Đúng ${diff.pct}% số từ. Nghe lại và chú ý từ tô đỏ.`}
+                  existing={state.mistakes.some((m) => m.source === `Part ${part.num}: Dictation` && m.question === `Nghe chép câu trong bài: ${sentence.text}`)}
+                />
+              </div>
+            )}
           </div>
         )}
       </Card>
@@ -4044,8 +4453,20 @@ function PartModePractice(props: ViewProps & { part: Part; mode: PartMode }) {
           <span className={`font-bold ${selected === answer ? "text-[var(--green)]" : "text-[var(--red)]"}`}>
             {selected === answer ? "Đúng rồi. " : `Chưa đúng, đáp án là “${target.w}”. `}
           </span>
-          Câu gốc: {sentence.text}
+          Câu gốc: <TappableText text={sentence.text} />
         </p>
+      )}
+      {checked && selected !== answer && (
+        <div className="mt-3">
+          <MistakeCardButton
+            source={`Part ${part.num}: Đục lỗ`}
+            question={blanked}
+            correctAnswer={target.w}
+            userAnswer={selected !== null ? (options[selected] ?? "") : ""}
+            explain={`Câu gốc: ${sentence.text}`}
+            existing={state.mistakes.some((m) => m.source === `Part ${part.num}: Đục lỗ` && m.question === blanked)}
+          />
+        </div>
       )}
     </Card>
   );
@@ -4057,135 +4478,55 @@ function PracticeHubView({ go, state }: ViewProps) {
   const [level, setLevel] = useState("Tất cả");
   const lessons = lessonMap(state);
   const totalQuestions = PARTS.reduce((n, p) => n + p.groups.reduce((m, g) => m + g.questions.length, 0), 0);
-  const frequent: { label: string; desc: string; view: View; icon: ReactNode }[] = [
-    { label: "Flashcards ôn đến hạn", desc: "SRS 1-3-7-14-30 ngày, ghim từ khó", view: { name: "flashcards" }, icon: <Layers size={20} /> },
-    { label: "Dictation nghe chép", desc: `${DICTATION.length} câu theo topic/cấp, gợi ý dần, chấm diff`, view: { name: "dictation" }, icon: <Volume2 size={20} /> },
-    { label: "Luyện đề tính giờ", desc: "Mini/half/full test đúng tỉ lệ đề thật", view: { name: "mock" }, icon: <Timer size={20} /> },
-    { label: "Todo list học", desc: "Việc hôm nay, ưu tiên, gắn Part/bài học", view: { name: "todo" }, icon: <CalendarCheck size={20} /> },
-  ];
-  const skillSections: { title: string; main: string; sub: string; view: View; modes: string[] }[] = [
-    { title: "Writing", main: "Viết câu/email/đề xuất", sub: "Từ vựng · ngữ pháp · chấm AI", view: { name: "skills", tab: "writing" }, modes: ["Viết câu theo tranh", "Trả lời email", "Đề đầy đủ 8 câu/60 phút", "Ôn lỗi"] },
-    { title: "Speaking", main: "Đọc to · mô tả tranh · trả lời", sub: "Phát âm · ghi âm chấm %", view: { name: "skills", tab: "speaking" }, modes: ["Đọc câu", "Mô tả tranh", "Hỏi đáp", "Ghi âm chữa âm"] },
-    { title: "Dictation", main: "Nghe chép chính tả", sub: "Từ vựng · ngữ pháp nghe", view: { name: "dictation" }, modes: ["Câu đơn", "Conversation", "Gợi ý 3 mức", "Ôn câu sai"] },
-    { title: "Từ vựng", main: `${VOCAB.length} từ/cụm · ${VOCAB_TOPICS.length} chủ đề`, sub: "SRS · ghim khó · nhiều cách học", view: { name: "vocab" }, modes: ["Flashcards", "Trắc nghiệm nghĩa", "Điền khuyết", "Gõ từ", "Ghép nghĩa", "Nghe viết", "Dịch"] },
-    { title: "Ngữ pháp 12 thì", main: "Từng thì một, cấu trúc rõ", sub: "Dịch Việt→Anh · luyện tập", view: { name: "grammar" }, modes: ["Công thức", "Điểm chung", "Luyện tập", "Dịch", "Ôn lỗi"] },
-  ];
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5">
       <PageHead
+        art={cuteThumbToeic}
+        artAlt="Cậu bé đeo tai nghe cầm cặp đi làm"
         crumb="Luyện tập"
-        title="Luyện tập đa kỹ năng theo Part"
-        sub={`${totalQuestions} câu Part 1-7 · chọn Part và chế độ luyện`}
+        title="Luyện tập"
+        sub={`${fmtNum(totalQuestions)} câu · Part 1–7`}
       />
-
-      <Card>
-        <h2 className="mb-3 font-bold">Dùng thường xuyên</h2>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          {frequent.map((item) => (
-            <button
-              key={item.label}
-              type="button"
-              onClick={() => go(item.view)}
-              className="flex min-h-14 items-center gap-3 rounded-[var(--radius)] border border-[var(--accent)] bg-[var(--accent-soft)] px-4 py-3 text-left transition hover:border-[var(--accent-strong)]"
-            >
-              <span className="text-[var(--accent)]">{item.icon}</span>
-              <span className="min-w-0">
-                <span className="block font-semibold">{item.label}</span>
-                <span className="block text-sm text-[var(--dim)]">{item.desc}</span>
-              </span>
-              <ChevronRight size={18} className="ml-auto shrink-0 text-[var(--dim)]" />
-            </button>
-          ))}
-        </div>
-      </Card>
-
-      <Collapsible title="Lọc theo chủ đề & cấp độ" sub={topic !== "Tất cả" || level !== "Tất cả" ? `Đang lọc: ${topic} · ${level}` : "Không lọc"}>
-        <p className="mb-3 text-sm text-[var(--dim)]">Chọn chủ đề/cấp rồi bấm vào Part; bộ lọc áp dụng trong trang Part.</p>
-        <div className="flex flex-wrap gap-2" aria-label="Chủ đề luyện tập">
-          {["Tất cả", ...TOEIC_TOPICS.slice(0, 8)].map((t) => (
-            <Chip key={t} active={topic === t} onClick={() => setTopic(t)}>{t}</Chip>
-          ))}
-        </div>
-        <div className="mt-2.5 flex flex-wrap gap-2" aria-label="Cấp độ luyện tập">
-          {["Tất cả", ...CEFR_LEVELS].map((l) => (
-            <Chip key={l} active={level === l} onClick={() => setLevel(l)}>{l === "Tất cả" ? l : CEFR_LABEL[l as Cefr]}</Chip>
-          ))}
-        </div>
-        {(topic !== "Tất cả" || level !== "Tất cả") && (
-          <p className="mt-2.5 text-sm font-medium text-[var(--accent-strong)]">
-            Đang ưu tiên: {topic !== "Tất cả" ? `chủ đề ${topic}` : ""}{topic !== "Tất cả" && level !== "Tất cả" ? " · " : ""}{level !== "Tất cả" ? `cấp ${level}` : ""}. Mở Part để lọc câu khớp.
-          </p>
-        )}
-      </Collapsible>
-
-      <div className="grid gap-3">
+      <div className="flex gap-2" role="tablist" aria-label="Luyện tập theo Part hoặc chương">
+        <Chip active onClick={() => {}}>Theo Part</Chip>
+        <Chip active={false} onClick={() => go({ name: "chapters" })}>Theo chương</Chip>
+      </div>
+      <FilterDetails label={topic !== "Tất cả" || level !== "Tất cả" ? `Lọc · ${topic} · ${level}` : "Lọc"}>
+      <div className="flex flex-wrap gap-2" aria-label="Lọc Part theo chủ đề và cấp độ">
+        <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+          <span className="shrink-0 text-[var(--dim)]">Chủ đề</span>
+          <select aria-label="Lọc theo chủ đề" value={topic} onChange={(e) => setTopic(e.target.value)} className="min-h-11 min-w-0 flex-1 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+            <option value="Tất cả">Tất cả chủ đề</option>
+            {TOEIC_TOPICS.slice(0, 8).map((t) => <option key={t} value={t}>{t}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <span className="shrink-0 text-[var(--dim)]">Cấp</span>
+          <select aria-label="Lọc theo cấp độ" value={level} onChange={(e) => setLevel(e.target.value)} className="min-h-11 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+            <option value="Tất cả">Tất cả</option>
+            {CEFR_LEVELS.map((l) => <option key={l} value={l}>{CEFR_LABEL[l]}</option>)}
+          </select>
+        </label>
+      </div>
+      </FilterDetails>
+      <section className="grid gap-2.5 sm:grid-cols-2" aria-label="Part 1 đến 7">
         {PARTS.map((part) => {
           const count = part.groups.reduce((n, g) => n + g.questions.length, 0);
           const cap = part.num === 1 ? 4 : part.num === 2 || part.num === 5 ? 8 : 6;
           const baiCount = Math.ceil(count / cap);
           const doneBai = Array.from({ length: baiCount }, (_, i) => lessons.get(`${part.id}-bai-${i + 1}`)?.status === "done").filter(Boolean).length;
-          const skills = PART_SKILLS[part.num]!;
           return (
-            <Card key={part.id}>
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-bold">Part {part.num}: {part.name}</h2>
-                  <p className="mt-0.5 text-sm text-[var(--dim)]">
-                    {part.vi} · Đề thật {EXAM_COUNTS[part.id]} câu · Ngân hàng {count} câu · khoảng {baiCount} Bài tăng dần
-                  </p>
-                  <details className="group mt-1">
-                    <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-medium text-[var(--accent)]">Kỹ năng chính/phụ <ChevronRight size={14} className="transition group-open:rotate-90" /></summary>
-                    <p className="text-sm">Chính: <strong>{skills.main}</strong> · Phụ: {skills.sub}</p>
-                  </details>
-                </div>
-                <span className="rounded-full bg-[var(--surface-alt)] px-3 py-1 text-sm font-semibold">
-                  Đã xong {doneBai}/{baiCount} Bài
-                </span>
-              </div>
-              <div className="mt-3">
-                <ProgressBar value={baiCount ? (doneBai / baiCount) * 100 : 0} tone="green" />
-              </div>
-              <div className="mt-3.5 flex flex-wrap items-center gap-2" aria-label={`Chế độ luyện Part ${part.num}`}>
-                <PrimaryBtn onClick={() => go({ name: "part", id: part.id, mode: "exam", topic, level })}>
-                  Luyện thi Part {part.num}
-                </PrimaryBtn>
-                <details className="group w-full sm:w-auto">
-                  <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 text-sm font-medium hover:border-[var(--accent)]">
-                    Chế độ khác <ChevronRight size={15} className="transition group-open:rotate-90" />
-                  </summary>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {MODE_DEFS.filter((m) => m.id !== "exam").map((m) => (
-                      <Chip key={m.id} active={false} onClick={() => go({ name: "part", id: part.id, mode: m.id, topic, level })}>
-                        {m.label}
-                      </Chip>
-                    ))}
-                  </div>
-                </details>
-              </div>
-            </Card>
+            <NavCard
+              key={part.id}
+              title={`Part ${part.num}: ${part.name}`}
+              desc={part.vi}
+              meta={`${doneBai}/${baiCount} Bài`}
+              icon={part.skill === "Nghe" ? <Headphones size={20} /> : <BookOpen size={20} />}
+              onClick={() => go({ name: "part", id: part.id, topic, level })}
+            />
           );
         })}
-      </div>
-
-      <Collapsible title="Writing · Speaking · Dictation · Từ vựng · Ngữ pháp" sub="Kỹ năng bổ trợ ngoài Part 1-7">
-        <h2 className="mb-3 font-bold">Kỹ năng bổ trợ</h2>
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          {skillSections.map((sec) => (
-            <div key={sec.title} className="rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
-              <p className="font-bold">{sec.title}</p>
-              <p className="mt-0.5 text-sm">Chính: <strong>{sec.main}</strong> · Phụ: {sec.sub}</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {sec.modes.map((m) => (
-                  <span key={m} className="rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-medium">{m}</span>
-                ))}
-              </div>
-              <div className="mt-3">
-                <GhostBtn onClick={() => go(sec.view)}>Mở {sec.title} <ChevronRight size={16} /></GhostBtn>
-              </div>
-            </div>
-          ))}
-        </div>
-      </Collapsible>
+      </section>
     </div>
   );
 }
@@ -4203,7 +4544,7 @@ const TODO_LINKS: { value: string; label: string; view: View }[] = [
   { value: "chapters", label: "Bộ luyện theo chương", view: { name: "chapters" } },
 ];
 
-function TodoView({ go, state, showToast }: ViewProps) {
+function TodoView({ go, state, showToast, page }: ViewProps & { page: "list" | "form" }) {
   const queryClient = useQueryClient();
   const invalidate = () => queryClient.invalidateQueries({ queryKey: ["state"] });
   const today = todaySaigon();
@@ -4247,13 +4588,14 @@ function TodoView({ go, state, showToast }: ViewProps) {
       setPriority("normal");
       setLinkValue("");
       setFormError("");
+      go({ name: "todo", page: "list" });
     },
-    onError: () => setFormError("Chưa lưu được việc, chị thử lại giúp em."),
+    onError: () => setFormError("Chưa lưu được việc, thử lại."),
   });
   const toggleMut = useMutation({
     mutationFn: (args: { id: number; done: boolean }) => api.toggleTodo({ ...args, day: today }),
     onSuccess: invalidate,
-    onError: () => showToast("Chưa cập nhật được, chị thử lại giúp em"),
+    onError: () => showToast("Chưa cập nhật được, thử lại nhé"),
   });
   const deleteMut = useMutation({
     mutationFn: (id: number) => api.deleteTodo({ id }),
@@ -4261,7 +4603,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
       invalidate();
       showToast("Đã xóa việc");
     },
-    onError: () => showToast("Chưa xóa được, chị thử lại giúp em"),
+    onError: () => showToast("Chưa xóa được, thử lại nhé"),
   });
 
   const parseDay = (day: string) => new Date(`${day}T00:00:00Z`);
@@ -4312,17 +4654,6 @@ function TodoView({ go, state, showToast }: ViewProps) {
   const doneColumn = periodTodos.filter((t) => t.done).sort(sortTodos);
   const periodDone = doneColumn.length;
   const periodTotal = periodTodos.length;
-  const summary = (start: string, end: string) => {
-    const items = state.todos.filter((t) => t.dueDay !== null && t.dueDay >= start && t.dueDay <= end);
-    return { done: items.filter((t) => t.done).length, total: items.length };
-  };
-  const todaySummary = summary(today, today);
-  const weekSummary = summary(mondayOf(today), addDays(mondayOf(today), 6));
-  const thisMonthStart = `${today.slice(0, 8)}01`;
-  const thisMonthEndDate = parseDay(thisMonthStart);
-  thisMonthEndDate.setUTCMonth(thisMonthEndDate.getUTCMonth() + 1);
-  thisMonthEndDate.setUTCDate(0);
-  const monthSummary = summary(thisMonthStart, thisMonthEndDate.toISOString().slice(0, 10));
   const dueToday = state.todos.filter((t) => !t.done && t.dueDay === today).length;
 
   const movePeriod = (dir: 1 | -1) => {
@@ -4347,7 +4678,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
     setDueTime(t.dueTime ?? "");
     setPriority(t.priority);
     setLinkValue(t.linkId ? `${t.linkView}:${t.linkId}` : t.linkView);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    go({ name: "todo", page: "form" });
   };
 
   const openLink = (t: State["todos"][number]) => {
@@ -4367,7 +4698,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
     return (
       <li
         key={t.id}
-        className={`rounded-[var(--radius)] border bg-[var(--surface)] p-3.5 ${
+        className={`paper-card-alt cute-shadow border-[1.5px] bg-[var(--surface)] p-3.5 ${
           isOverdue ? "border-[var(--red)]" : "border-[var(--border)]"
         }`}
       >
@@ -4377,7 +4708,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
             checked={t.done}
             aria-label={`Tick hoàn thành việc ${t.title}`}
             onChange={(e) => toggleMut.mutate({ id: t.id, done: e.target.checked })}
-            className="mt-1 h-6 w-6 shrink-0 accent-[var(--accent)]"
+            className="mt-0.5 h-7 w-7 shrink-0 cursor-pointer accent-[var(--teal)]"
           />
           <div className="min-w-0 flex-1">
             <p className={`font-semibold leading-relaxed ${t.done ? "text-[var(--dim)] line-through" : ""}`}>
@@ -4447,56 +4778,20 @@ function TodoView({ go, state, showToast }: ViewProps) {
   return (
     <div className="mx-auto grid w-full max-w-4xl gap-5">
       <PageHead
+        art={cuteGirlHeadphones}
+        artAlt="Cô bé tóc mây vàng đeo tai nghe"
         crumb="Todo list học"
-        title="Todo theo ngày · tuần · tháng"
-        sub="Bảng theo dõi việc cần làm và đã làm theo từng ngày, tuần, tháng. Thêm việc, đặt ngày/giờ, ưu tiên và gắn Part/bài học để bấm mở đúng bài."
+        title={page === "form" ? (editingId !== null ? "Sửa việc học" : "Thêm việc học mới") : "Việc cần học"}
+        sub={undefined}
       />
+      {page === "list" && (<>
+      <div><PrimaryBtn onClick={() => { setEditingId(null); setTitle(""); setNote(""); setDueTime(""); setPriority("normal"); setLinkValue(""); setFormError(""); go({ name: "todo", page: "form" }); }}><Plus size={17} /> Thêm việc</PrimaryBtn></div>
 
       {(overdueTodos.length > 0 || dueToday > 0) && (
-        <Card className="!bg-[var(--amber-soft)]">
-          <p className="font-bold">Nhắc việc đến hạn</p>
-          <p className="mt-1 text-sm leading-relaxed">
-            {overdueTodos.length > 0 ? `${overdueTodos.length} việc đã quá hạn. ` : ""}
-            {dueToday > 0 ? `${dueToday} việc đến hạn hôm nay.` : ""}
-          </p>
-        </Card>
+        <p className="w-fit rounded-full bg-[var(--amber-soft)] px-3.5 py-2 text-sm font-bold text-[var(--amber)]">
+          {overdueTodos.length > 0 ? `${overdueTodos.length} quá hạn` : ""}{overdueTodos.length > 0 && dueToday > 0 ? " · " : ""}{dueToday > 0 ? `${dueToday} đến hạn hôm nay` : ""}
+        </p>
       )}
-
-      <div className="grid grid-cols-3 gap-2" aria-label="Tiến độ todo theo kỳ">
-        {(
-          [
-            ["day", "Hôm nay", todaySummary],
-            ["week", "Tuần này", weekSummary],
-            ["month", "Tháng này", monthSummary],
-          ] as const
-        ).map(([p, label, s]) => (
-          <button
-            key={p}
-            type="button"
-            aria-pressed={period === p}
-            onClick={() => {
-              setPeriod(p);
-              setAnchor(today);
-            }}
-            className={`min-h-14 rounded-[var(--radius)] border p-2.5 text-left transition sm:p-3.5 ${
-              period === p
-                ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
-            }`}
-          >
-            <span className="flex items-center gap-1.5 text-sm font-bold sm:text-base">
-              <CalendarDays size={15} className="shrink-0 text-[var(--accent)]" />
-              <span className="truncate">{label}</span>
-            </span>
-            <span className="mt-1 block text-xs text-[var(--dim)] sm:text-sm">
-              {s.done}/{s.total} xong
-            </span>
-            <span className="mt-1.5 block">
-              <ProgressBar value={s.total ? (s.done / s.total) * 100 : 0} tone="green" />
-            </span>
-          </button>
-        ))}
-      </div>
 
       <Card>
         <div className="flex flex-wrap items-center gap-2" aria-label="Chọn kỳ todo">
@@ -4528,13 +4823,6 @@ function TodoView({ go, state, showToast }: ViewProps) {
           </GhostBtn>
           <strong className="ml-auto">{range.label}</strong>
         </div>
-        <p className="mt-3 text-sm text-[var(--dim)]">
-          Kỳ này: đã làm {periodDone}/{periodTotal} việc
-          {periodTotal > 0 ? ` (${Math.round((periodDone / periodTotal) * 100)}%)` : ""} · cần làm{" "}
-          {todoColumn.length} việc trên bảng
-          {rangeIncludesToday && overdueTodos.length > 0 ? ` (gồm ${overdueTodos.length} việc quá hạn)` : ""}
-          {noDateTodos.length > 0 ? ` · ${noDateTodos.length} việc chưa đặt ngày` : ""}.
-        </p>
         <div className="mt-2">
           <ProgressBar value={periodTotal ? (periodDone / periodTotal) * 100 : 0} tone="green" />
         </div>
@@ -4630,7 +4918,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
       </div>
 
       <div className="grid items-start gap-4 md:grid-cols-2" aria-label="Bảng theo dõi todo">
-        <section className={`rounded-[var(--radius)] border border-[var(--amber)] bg-[var(--surface)] p-3.5 ${mobileBoardTab === "todo" ? "block" : "hidden md:block"}`}>
+        <section className={`paper-card cute-shadow border-[1.5px] border-[var(--amber)] bg-[var(--butter)] p-3.5 pt-5 ${mobileBoardTab === "todo" ? "block" : "hidden md:block"}`}>
           <h2 className="flex items-center justify-between font-bold">
             Cần làm
             <span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-sm text-[var(--amber)]">
@@ -4638,14 +4926,12 @@ function TodoView({ go, state, showToast }: ViewProps) {
             </span>
           </h2>
           {todoColumn.length === 0 ? (
-            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
-              Không còn việc cần làm trong kỳ này. Thêm việc học ở dưới hoặc chuyển kỳ khác nhé.
-            </p>
+            <CuteEmpty celebrate title="Hết việc cần làm trong kỳ này" desc="Thêm việc học mới hoặc chuyển kỳ khác để xếp lịch tiếp." />
           ) : (
             <ul className="mt-3 grid gap-2.5">{todoColumn.map(renderTodo)}</ul>
           )}
         </section>
-        <section className={`rounded-[var(--radius)] border border-[var(--green)] bg-[var(--surface)] p-3.5 ${mobileBoardTab === "done" ? "block" : "hidden md:block"}`}>
+        <section className={`paper-card-alt cute-shadow border-[1.5px] border-[var(--green)] bg-[var(--mint)] p-3.5 pt-5 ${mobileBoardTab === "done" ? "block" : "hidden md:block"}`}>
           <h2 className="flex items-center justify-between font-bold">
             Đã làm
             <span className="rounded-full bg-[var(--green-soft)] px-2.5 py-0.5 text-sm text-[var(--green)]">
@@ -4653,16 +4939,16 @@ function TodoView({ go, state, showToast }: ViewProps) {
             </span>
           </h2>
           {doneColumn.length === 0 ? (
-            <p className="mt-3 text-sm leading-relaxed text-[var(--dim)]">
-              Chưa có việc nào hoàn thành trong kỳ này. Tick một việc ở cột Cần làm, việc sẽ chuyển sang đây.
-            </p>
+            <CuteEmpty title="Chưa có việc nào hoàn thành" desc="Tick một việc ở cột Cần làm, việc sẽ chuyển sang đây." />
           ) : (
             <ul className="mt-3 grid gap-2.5">{doneColumn.map(renderTodo)}</ul>
           )}
         </section>
       </div>
 
-      <Collapsible key={editingId ?? "new-todo"} title={editingId !== null ? "Sửa việc" : "Thêm việc học mới"} sub="Đặt ngày/giờ, ưu tiên và gắn bài học" defaultOpen={editingId !== null}>
+      </>)}
+      {page === "form" && (
+      <Card key={editingId ?? "new-todo"}>
         <div className="grid gap-3">
           <div>
             <label className="text-sm font-semibold" htmlFor="todo-title">Tên việc *</label>
@@ -4744,7 +5030,7 @@ function TodoView({ go, state, showToast }: ViewProps) {
               disabled={saveMut.isPending}
               onClick={() => {
                 if (!title.trim()) {
-                  setFormError("Chị nhập tên việc giúp em nhé.");
+                  setFormError("nhập tên việc.");
                   return;
                 }
                 saveMut.mutate();
@@ -4753,11 +5039,12 @@ function TodoView({ go, state, showToast }: ViewProps) {
               <Plus size={17} /> {editingId !== null ? "Lưu thay đổi" : "Thêm việc"}
             </PrimaryBtn>
             {editingId !== null && (
-              <GhostBtn onClick={() => { setEditingId(null); setTitle(""); setNote(""); }}>Hủy sửa</GhostBtn>
+              <GhostBtn onClick={() => { setEditingId(null); setTitle(""); setNote(""); go({ name: "todo", page: "list" }); }}>Hủy sửa</GhostBtn>
             )}
           </div>
         </div>
-      </Collapsible>
+      </Card>
+      )}
     </div>
   );
 }
@@ -4828,7 +5115,7 @@ function Part1ThemeNotes(props: { onLesson: ViewProps["onLesson"]; state: State 
       </div>
       <p role="status" className="mt-3 text-sm font-medium">
         Theme này: đã làm {doneCount}/{total} câu · đúng {correct}/{total}.
-        {doneCount === total && total > 0 ? " Xong Theme Notes, kéo xuống làm Bài mini-test nghe 4 đáp án như thi nhé." : ""}
+        {doneCount === total && total > 0 ? " Xong Theme Notes, kéo xuống làm Bài mini-test nghe 4 đáp án như thi." : ""}
       </p>
       {doneCount === total && total > 0 && (
         <GhostBtn onClick={() => props.onLesson(`part1-theme-${themeIdx + 1}`, "done", Math.round((correct / total) * 100))}>
@@ -4849,21 +5136,26 @@ function PartView(props: ViewProps & { partId: string; initialMode?: PartMode; i
   const groupText = (g: (typeof part.groups)[number]) =>
     `${g.passage ?? ""} ${g.transcript ?? ""} ${g.questions.map((q) => `${q.q} ${q.options.join(" ")}`).join(" ")}`;
   const allQuestions = part.groups.flatMap((g) => g.questions);
-  const topicCounts = countBy(allQuestions, (q) => classifyTopic(`${q.q} ${q.options.join(" ")}`));
-  const levelCounts = countBy(allQuestions, (q) => levelOfText(q.q));
+  const questionMeta = (g: (typeof part.groups)[number], q: Mcq) =>
+    getQuestionLevelMeta({ partNum: part.num, passage: g.passage, transcript: part.num <= 2 ? undefined : g.transcript, question: q.q, options: q.options });
+  const topicCounts = countBy(part.groups.flatMap((g) => g.questions.map((q) => ({ g, q }))), ({ g, q }) => classifyTopic(groupText(g) || `${q.q} ${q.options.join(" ")}`));
+  const levelCounts = countBy(
+    part.groups.flatMap((g) => g.questions.map((q) => questionMeta(g, q).level ?? "unknown")),
+    (lv) => lv,
+  );
   const filteredGroups = part.groups.filter((g) => {
     const text = groupText(g);
     return (
       (topic === "Tất cả" || classifyTopic(text) === topic) &&
-      (level === "Tất cả" || g.questions.some((q) => levelOfText(q.q) === level))
+      (level === "Tất cả" || g.questions.some((q) => questionMeta(g, q).level === level))
     );
   });
   // Chia thành nhiều Bài tăng dần A2 → B1 → B2 theo từng Part,
   // mỗi Bài vừa sức một lượt học, có điểm riêng từng Bài.
   const sets = useMemo(() => {
-    const rank = (lv: string) => (lv === "A2" ? 0 : lv === "B1" ? 1 : 2);
+    const rank = (lv: string | null) => (lv === "A2" ? 0 : lv === "B1" ? 1 : lv === "B2" ? 2 : 1);
     const groupLevel = (g: (typeof part.groups)[number]) =>
-      Math.max(...g.questions.map((q) => rank(levelOfText(`${q.q} ${q.options.join(" ")}`))));
+      Math.max(...g.questions.map((q) => rank(questionMeta(g, q).level)));
     const sorted = [...filteredGroups].sort((a, b) => groupLevel(a) - groupLevel(b));
     const cap = part.num === 1 ? 4 : part.num === 2 || part.num === 5 ? 8 : 6;
     const result: (typeof part.groups)[] = [];
@@ -4883,11 +5175,12 @@ function PartView(props: ViewProps & { partId: string; initialMode?: PartMode; i
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part, topic, level]);
   const setLevelLabel = (set: typeof part.groups) => {
-    const levels = set.flatMap((g) => g.questions.map((q) => levelOfText(`${q.q} ${q.options.join(" ")}`)));
-    const uniq = [...new Set(levels)].sort();
-    return uniq.join("–");
+    const levels = set.flatMap((g) => g.questions.map((q) => questionMeta(g, q).level));
+    const uniq = [...new Set(levels.filter(Boolean))].sort();
+    return uniq.length ? `≈ ${uniq.join("–")}` : "Chưa phân cấp";
   };
   const [setIndex, setSetIndex] = useState(0);
+  const [activeQ, setActiveQ] = useState(0);
   const [examMode, setExamMode] = useState(true);
   const activeGroups = sets[Math.min(setIndex, Math.max(sets.length - 1, 0))] ?? [];
   const questions = useMemo(
@@ -4913,37 +5206,85 @@ function PartView(props: ViewProps & { partId: string; initialMode?: PartMode; i
     setAnswers(questions.map(() => null));
     setChecked(false);
     setShowTranscript(false);
+    setActiveQ(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [part.id, setIndex, topic, level]);
 
-  let qIndex = -1;
+  const safeActiveQ = Math.min(activeQ, Math.max(questions.length - 1, 0));
+  const activeItem = questions[safeActiveQ];
+  const submitPart = () => {
+    setChecked(true);
+    const pct = Math.round((score / questions.length) * 100);
+    if (topic === "Tất cả" && level === "Tất cả") {
+      const currentBai = Math.min(setIndex, Math.max(sets.length - 1, 0)) + 1;
+      onLesson(`${part.id}-bai-${currentBai}`, "done", pct);
+      const allBaiDone = sets.every((_, i) => i + 1 === currentBai || lessonMap(state).get(`${part.id}-bai-${i + 1}`)?.status === "done");
+      if (allBaiDone) onLesson(part.id, "done", pct);
+      else onLesson(part.id, "in_progress", pct);
+    }
+    onAttempt(`part${part.num}`, `Part ${part.num}: ${part.name}`, score, questions.length);
+    questions.forEach(({ q }, i) => {
+      if (answers[i] !== q.answer) {
+        onMistake({
+          source: `Part ${part.num}: ${part.name}`,
+          question: q.q,
+          correctAnswer: q.options[q.answer] ?? "",
+          userAnswer: answers[i] != null ? (q.options[answers[i]!] ?? "") : "(chưa chọn)",
+          explain: q.explain,
+        });
+      }
+    });
+  };
+  if (!props.initialMode) {
+    return (
+      <div className="mx-auto grid w-full max-w-3xl gap-4">
+        <PageHead
+          crumb={`TOEIC ${part.skill} · Part ${part.num}`}
+          title={`Part ${part.num}: ${part.name}`}
+          sub={`${part.vi} · ${totalQuestions} câu`}
+        />
+        <nav className="grid gap-2.5 sm:grid-cols-2" aria-label={`Chế độ luyện Part ${part.num}`}>
+          {MODE_DEFS.map((m) => (
+            <NavCard
+              key={m.id}
+              title={m.label}
+              desc={m.sub}
+              icon={part.skill === "Nghe" ? <Headphones size={20} /> : <BookOpen size={20} />}
+              bg={m.id === "exam" ? "var(--accent-soft)" : undefined}
+              onClick={() => go({ name: "part", id: part.id, mode: m.id, topic, level })}
+            />
+          ))}
+        </nav>
+        <FilterDetails label={topic !== "Tất cả" || level !== "Tất cả" ? `Lọc · ${topic} · ${level}` : "Lọc"}>
+          <TopicLevelFilter
+            topic={topic}
+            level={level}
+            onTopic={(v) => { setTopic(v); setSetIndex(0); }}
+            onLevel={(v) => { setLevel(v); setSetIndex(0); }}
+            topicCounts={topicCounts}
+            levelCounts={levelCounts}
+            totalLabel={`${totalQuestions} câu`}
+          />
+        </FilterDetails>
+      </div>
+    );
+  }
   return (
-    <div className="mx-auto grid w-full max-w-3xl gap-5">
+    <div className="mx-auto grid w-full max-w-[760px] gap-4">
       <PageHead
         crumb={`TOEIC ${part.skill} · Part ${part.num}`}
         title={`Part ${part.num}: ${part.name}`}
-        sub={`${part.vi}. Kỹ năng chính: ${PART_SKILLS[part.num]?.main}; phụ: ${PART_SKILLS[part.num]?.sub}. Đề thật Part ${part.num} có ${EXAM_COUNTS[part.id] ?? totalQuestions} câu; ngân hàng luyện hiện có ${totalQuestions} câu chia ${sets.length} bài tăng dần A2 → B1 → B2. ${part.tip}`}
+        sub={undefined}
       />
-      {part.num === 1 && mode === "exam" && <Part1ThemeNotes onLesson={onLesson} state={state} />}
-      <Card>
-        <h2 className="mb-1 font-bold">Chế độ luyện của Part {part.num}</h2>
-        <p className="mb-3 text-sm text-[var(--dim)]">
-          Cùng một Part luyện nhiều kỹ năng liên kết. Kỹ năng chính: <strong className="text-[var(--text)]">{PART_SKILLS[part.num]?.main}</strong> · Phụ: {PART_SKILLS[part.num]?.sub}
-        </p>
-        <div className="flex flex-wrap gap-2" aria-label={`Chế độ luyện Part ${part.num}`}>
-          {MODE_DEFS.map((m) => (
-            <Chip key={m.id} active={mode === m.id} onClick={() => setMode(m.id)}>
-              {m.label}
-            </Chip>
-          ))}
-        </div>
-      </Card>
+      {mode !== "exam" && (
+        <div><GhostBtn onClick={() => go({ name: "part", id: part.id, topic, level })}>Chế độ luyện khác</GhostBtn></div>
+      )}
       {mode !== "exam" ? (
         <PartModePractice {...props} part={part} mode={mode} />
       ) : (
       <>
-      <Card>
-        <h2 className="mb-2.5 font-bold">Lọc theo chủ đề công sở & cấp độ</h2>
+      <HelpDetails label={part.num === 1 ? "Theme Notes, lọc & lời dẫn" : "Lọc & hướng dẫn"}>
+        {part.num === 1 && <Part1ThemeNotes onLesson={onLesson} state={state} />}
         <TopicLevelFilter
           topic={topic}
           level={level}
@@ -4953,155 +5294,136 @@ function PartView(props: ViewProps & { partId: string; initialMode?: PartMode; i
           levelCounts={levelCounts}
           totalLabel={`${totalQuestions} câu`}
         />
-        <p className="mt-2.5 text-sm text-[var(--dim)]">
-          Đang hiện {filteredGroups.reduce((n, g) => n + g.questions.length, 0)}/{totalQuestions} câu
-          {topic !== "Tất cả" ? ` · chủ đề ${topic}` : ""}
-          {level !== "Tất cả" ? ` · cấp ${level}` : ""}.
-        </p>
-      </Card>
+        {part.num <= 4 && DIRECTIONS_AUDIO[`dir-part${part.num}`] && (
+          <audio controls preload="none" src={DIRECTIONS_AUDIO[`dir-part${part.num}`]} className="w-full" aria-label={`Audio lời dẫn Part ${part.num}`} />
+        )}
+        <p className="text-sm text-[var(--dim)]">{part.tip}</p>
+      </HelpDetails>
       {filteredGroups.length === 0 && (
         <Card>
           <p className="font-semibold">Chưa có câu nào khớp bộ lọc này ở Part {part.num}.</p>
-          <p className="mt-1 text-sm text-[var(--dim)]">Chị chọn chủ đề hoặc cấp khác giúp em nhé.</p>
+          <p className="mt-1 text-sm text-[var(--dim)]">Chọn chủ đề hoặc cấp khác.</p>
         </Card>
       )}
       <div className="flex flex-wrap items-center gap-2" aria-label="Chọn bài luyện">
-        {sets.map((set, i) => {
-          const baiProg = lessonMap(state).get(`${part.id}-bai-${i + 1}`);
-          return (
-            <Chip key={i} active={setIndex === i} onClick={() => setSetIndex(i)}>
-              Bài {i + 1} · {setLevelLabel(set)} · {set.reduce((n, g) => n + g.questions.length, 0)} câu
-              {baiProg?.status === "done" ? ` · ✓ ${baiProg.score ?? ""}%` : ""}
-            </Chip>
-          );
-        })}
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <span className="text-[var(--dim)]">Bài</span>
+          <select
+            aria-label={`Chọn bài Part ${part.num}`}
+            value={Math.min(setIndex, Math.max(sets.length - 1, 0))}
+            onChange={(e) => setSetIndex(Number(e.target.value))}
+            className="min-h-11 rounded-full border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-bold"
+          >
+            {sets.map((set, i) => {
+              const baiProg = lessonMap(state).get(`${part.id}-bai-${i + 1}`);
+              return (
+                <option key={i} value={i}>
+                  Bài {i + 1}/{sets.length} · {setLevelLabel(set)} · {set.reduce((n, g) => n + g.questions.length, 0)} câu{baiProg?.status === "done" ? ` · ✓ ${baiProg.score ?? ""}%` : ""}
+                </option>
+              );
+            })}
+          </select>
+        </label>
         {part.num <= 4 && (
           <Chip active={examMode} onClick={() => setExamMode((v) => !v)}>
-            {examMode
-              ? part.num <= 2
-                ? "Chế độ thi thật: ẩn chữ + nghe 1 lượt"
-                : "Chế độ thi thật: nghe 1 lượt, không tua"
-              : "Chế độ học: nghe lại thoải mái"}
+            {examMode ? "Thi thật · nghe 1 lượt" : "Học · nghe lại thoải mái"}
           </Chip>
         )}
+        <span className="text-sm font-semibold text-[var(--dim)]">{answers.filter((a) => a !== null).length}/{questions.length}</span>
+        <GhostBtn onClick={() => go({ name: "part", id: part.id, topic, level })}>Chế độ khác</GhostBtn>
       </div>
-      {part.num <= 4 && DIRECTIONS_AUDIO[`dir-part${part.num}`] && (
-        <Card>
-          <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
-            <Headphones size={16} className="text-[var(--accent)]" /> Nghe lời dẫn (directions) như đầu phần thi
-          </p>
-          <audio controls preload="none" src={DIRECTIONS_AUDIO[`dir-part${part.num}`]} className="w-full" aria-label={`Audio lời dẫn Part ${part.num}`} />
-        </Card>
-      )}
       {prog?.status === "done" && (
         <p className="rounded-[var(--radius)] bg-[var(--green-soft)] px-4 py-3 font-medium text-[var(--green)]">
           Đã hoàn thành phần này{prog.score != null ? ` · điểm tốt nhất ${prog.score}%` : ""}. Làm lại để nâng điểm vẫn được.
         </p>
       )}
 
-      {activeGroups.map((group) => (
-        <Card key={group.id}>
-          {group.image && (
+      {questions.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label="Nhảy tới câu trong bài">
+          {questions.map(({ q }, i) => (
+            <button
+              key={`${q.q}-${i}`}
+              type="button"
+              aria-label={`Câu ${i + 1}${answers[i] !== null && answers[i] !== undefined ? " đã chọn" : ""}`}
+              aria-current={i === safeActiveQ ? "true" : undefined}
+              onClick={() => { setActiveQ(i); setShowTranscript(false); }}
+              className={`flex h-11 w-11 items-center justify-center rounded-full border-2 text-sm font-bold ${i === safeActiveQ ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]" : answers[i] !== null && answers[i] !== undefined ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
+            >
+              {answers[i] !== null && answers[i] !== undefined && i !== safeActiveQ ? "✓" : i + 1}
+            </button>
+          ))}
+        </div>
+      )}
+      {activeItem && (
+        <Card key={activeItem.group.id}>
+          {activeItem.group.image && (
             <img
-              src={group.image}
-              alt={group.imageAlt ?? "Tranh minh họa cho câu hỏi Part 1"}
-              className="mb-4 max-h-[480px] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain"
+              src={activeItem.group.image}
+              alt={activeItem.group.imageAlt ?? "Tranh minh họa cho câu hỏi Part 1"}
+              className="mb-4 aspect-[4/3] w-full rounded-[var(--radius)] bg-[var(--surface-alt)] object-contain"
             />
           )}
-          {group.audio && (
+          {activeItem.group.audio && (
             <div className="mb-4">
-              <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
-                <Headphones size={16} className="text-[var(--accent)]" /> Nghe audio rồi chọn đáp án
-              </p>
               {examMode && part.num <= 4 ? (
-                <ExamAudio src={group.audio} label={`Audio Part ${part.num}`} unlocked={checked} />
+                <ExamAudio key={activeItem.group.id} src={activeItem.group.audio} label={`Audio Part ${part.num}`} unlocked={checked} />
               ) : (
-                <audio controls preload="none" src={group.audio} className="w-full" aria-label={`Audio Part ${part.num}`} />
+                <audio key={activeItem.group.id} controls preload="none" src={activeItem.group.audio} className="w-full" aria-label={`Audio Part ${part.num}`} />
               )}
             </div>
           )}
-          {group.passage && (
-            <div className="mb-4 whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-[1.75]">
-              {group.passage}
+          {activeItem.group.passage && (
+            <div className="mb-4 max-h-[42vh] overflow-y-auto whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-[1.75] lg:max-h-none lg:overflow-visible">
+              {examMode && !checked ? activeItem.group.passage : <TappableText text={activeItem.group.passage} />}
             </div>
           )}
-          <div className="grid gap-3">
-            {group.questions.map((q) => {
-              qIndex += 1;
-              const i = qIndex;
-              return (
-                <McqBlock
-                  key={`${group.id}-${i}`}
-                  mcq={q}
-                  index={i}
-                  selected={answers[i] ?? null}
-                  checked={checked}
-                  hideQuestion={part.num <= 2}
-                  hideOptions={part.num <= 2 && examMode}
-                  speakable={part.num >= 5}
-                  showTags={part.num >= 3}
-                  onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
-                />
-              );
-            })}
-          </div>
-          {group.transcript && checked && (
+          <McqBlock
+            mcq={activeItem.q}
+            index={safeActiveQ}
+            selected={answers[safeActiveQ] ?? null}
+            checked={checked}
+            hideQuestion={part.num <= 2}
+            hideOptions={part.num <= 2 && examMode}
+            speakable={part.num >= 5}
+            showTags
+            levelMeta={questionMeta(activeItem.group, activeItem.q)}
+            topicText={groupText(activeItem.group)}
+            mistakeSource={`Part ${part.num}: ${part.name}`}
+            existingMistake={state.mistakes.some((m) => m.source === `Part ${part.num}: ${part.name}` && m.question === activeItem.q.q)}
+            onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === safeActiveQ ? v : x)))}
+          />
+          {activeItem.group.transcript && checked && (
             <div className="mt-4">
-              <GhostBtn onClick={() => setShowTranscript((s) => !s)}>
+              <GhostBtn onClick={() => setShowTranscript((v) => !v)}>
                 {showTranscript ? "Ẩn transcript" : "Xem transcript bài nghe"}
               </GhostBtn>
               {showTranscript && (
                 <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 leading-relaxed">
-                  {group.transcript}
+                  <TappableText text={activeItem.group.transcript} />
                 </p>
               )}
             </div>
           )}
         </Card>
-      ))}
+      )}
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="sticky bottom-16 z-20 flex flex-wrap items-center gap-2 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-2 shadow-[var(--shadow-lift)] lg:bottom-4">
+        <GhostBtn disabled={safeActiveQ === 0} onClick={() => { setActiveQ(Math.max(0, safeActiveQ - 1)); setShowTranscript(false); }}>
+          <ChevronLeft size={16} /> Câu trước
+        </GhostBtn>
+        <GhostBtn disabled={safeActiveQ >= questions.length - 1} onClick={() => { setActiveQ(Math.min(questions.length - 1, safeActiveQ + 1)); setShowTranscript(false); }}>
+          Câu tiếp <ChevronRight size={16} />
+        </GhostBtn>
         {!checked ? (
-          <PrimaryBtn
-            disabled={answers.some((a) => a === null)}
-            onClick={() => {
-              setChecked(true);
-              const pct = Math.round((score / questions.length) * 100);
-              if (topic === "Tất cả" && level === "Tất cả") {
-                const currentBai = Math.min(setIndex, Math.max(sets.length - 1, 0)) + 1;
-                onLesson(`${part.id}-bai-${currentBai}`, "done", pct);
-                const allBaiDone = sets.every((_, i) => i + 1 === currentBai || lessonMap(state).get(`${part.id}-bai-${i + 1}`)?.status === "done");
-                if (allBaiDone) onLesson(part.id, "done", pct);
-                else onLesson(part.id, "in_progress", pct);
-              }
-              onAttempt(`part${part.num}`, `Part ${part.num}: ${part.name}`, score, questions.length);
-              questions.forEach(({ q }, i) => {
-                if (answers[i] !== q.answer) {
-                  onMistake({
-                    source: `Part ${part.num}: ${part.name}`,
-                    question: q.q,
-                    correctAnswer: q.options[q.answer] ?? "",
-                    userAnswer: answers[i] != null ? (q.options[answers[i]!] ?? "") : "(chưa chọn)",
-                    explain: q.explain,
-                  });
-                }
-              });
-            }}
-          >
+          <PrimaryBtn disabled={answers.some((a) => a === null)} onClick={submitPart}>
             Nộp bài & xem giải thích
           </PrimaryBtn>
         ) : (
           <>
             <p role="status" className="font-bold">
-              Điểm: {score}/{questions.length} câu đúng ({Math.round((score / questions.length) * 100)}%).
+              Điểm: {score}/{questions.length} ({Math.round((score / questions.length) * 100)}%)
             </p>
-            <GhostBtn
-              onClick={() => {
-                setAnswers(questions.map(() => null));
-                setChecked(false);
-                setShowTranscript(false);
-              }}
-            >
+            <GhostBtn onClick={() => { setAnswers(questions.map(() => null)); setChecked(false); setShowTranscript(false); setActiveQ(0); }}>
               <RotateCcw size={16} /> Làm lại
             </GhostBtn>
           </>
@@ -5192,7 +5514,7 @@ function chapterUnits(): ChapterUnit[] {
 }
 
 function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
-  const { unit, onAttempt, onMistake, onLesson } = props;
+  const { unit, state, onAttempt, onMistake, onLesson } = props;
   const questions = useMemo(
     () => unit.groups.flatMap((g) => g.questions.map((q) => ({ group: g, q }))),
     [unit],
@@ -5243,10 +5565,10 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center gap-2" aria-label="Chọn chế độ làm bài">
         <Chip active={mode === "drill"} onClick={() => reset("drill")}>
-          Drill: chấm ngay từng câu
+          Drill · chấm ngay
         </Chip>
         <Chip active={mode === "exam"} onClick={() => reset("exam")}>
-          Exam: như phòng thi, nộp mới xem đáp án
+          Exam · nộp mới xem đáp án
         </Chip>
         <span className="text-sm text-[var(--dim)]">
           {questions.length} câu · đã chọn {answers.filter((a) => a !== null).length}/{questions.length}
@@ -5255,12 +5577,9 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
       </div>
 
       {unit.directions && DIRECTIONS_AUDIO[unit.directions] && (
-        <Card>
-          <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
-            <Headphones size={16} className="text-[var(--accent)]" /> Nghe lời dẫn (directions) như đầu phần thi
-          </p>
+        <HelpDetails label="Lời dẫn đầu phần thi">
           <audio controls preload="none" src={DIRECTIONS_AUDIO[unit.directions]} className="w-full" aria-label="Audio lời dẫn phần thi" />
-        </Card>
+        </HelpDetails>
       )}
 
       {unit.groups.map((group) => (
@@ -5270,14 +5589,12 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
           )}
           {group.audio && (
             <div className="mb-4">
-              <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
-                <Headphones size={16} className="text-[var(--accent)]" /> Nghe audio rồi chọn đáp án
-              </p>
+              
               <audio controls preload="none" src={group.audio} className="w-full" aria-label={`Audio ${unit.title}`} />
             </div>
           )}
           {group.passage && (
-            <div className="mb-4 whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-[1.75]">{group.passage}</div>
+            <div className="mb-4 whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-[1.75]">{finished || mode === "drill" ? <TappableText text={group.passage} /> : group.passage}</div>
           )}
           <div className="grid gap-3">
             {group.questions.map((q) => {
@@ -5295,6 +5612,8 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
                   hideOptions={unit.hideOptions}
                   speakable={mode === "drill" && !unit.hideOptions}
                   showTags={!unit.hideOptions}
+                  mistakeSource={unit.title}
+                  existingMistake={state.mistakes.some((m) => m.source === unit.title && m.question === q.q)}
                   onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
                 />
               );
@@ -5306,7 +5625,7 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
                 {showTranscript ? "Ẩn transcript" : "Xem transcript bài nghe"}
               </GhostBtn>
               {showTranscript && (
-                <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 leading-relaxed">{group.transcript}</p>
+                <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 leading-relaxed"><TappableText text={group.transcript} /></p>
               )}
             </div>
           )}
@@ -5342,32 +5661,36 @@ function MiniTestRunner(props: ViewProps & { unit: ChapterUnit }) {
   );
 }
 
-function ChaptersView(props: ViewProps) {
+function ChaptersView(props: ViewProps & { unitIdParam?: string; scope?: "lr" | "grammar" }) {
   const { go, state } = props;
   const units = useMemo(chapterUnits, []);
-  const [unitId, setUnitId] = useState<string | null>(null);
+  const unitId = props.unitIdParam ?? null;
   const [chTopic, setChTopic] = useState("Tất cả");
   const [chLevel, setChLevel] = useState("Tất cả");
   const unitTopic = (u: ChapterUnit) =>
     classifyTopic(u.groups.flatMap((g) => [g.passage ?? "", g.transcript ?? "", ...g.questions.map((q) => q.q)]).join(" "));
-  const unitLevel = (u: ChapterUnit) =>
-    u.grammarLesson ? grammarLessonLevel(u.grammarLesson.num) : levelOfText(u.groups.flatMap((g) => g.questions.map((q) => q.q)).join(" "));
+  const unitMeta = (u: ChapterUnit) =>
+    u.grammarLesson
+      ? getQuestionLevelMeta({ manualLevel: grammarLessonLevel(u.grammarLesson.num) })
+      : getQuestionLevelMeta({
+          passage: u.groups.map((g) => g.passage ?? "").join(" "),
+          transcript: u.hideOptions ? undefined : u.groups.map((g) => g.transcript ?? "").join(" "),
+          question: u.groups.flatMap((g) => g.questions.map((q) => q.q)).join(" "),
+          options: u.groups.flatMap((g) => g.questions.flatMap((q) => q.options)),
+          partNum: u.hideOptions ? 1 : undefined,
+        });
+  const unitLevel = (u: ChapterUnit) => unitMeta(u).level ?? "unknown";
   const unit = units.find((u) => u.id === unitId) ?? null;
   const lessons = lessonMap(state);
   const totalQuestions = PARTS.reduce((n, p) => n + p.groups.reduce((m, g) => m + g.questions.length, 0), 0);
 
   if (unit) {
     return (
-      <div className="mx-auto grid w-full max-w-3xl gap-5">
-        <div>
-          <GhostBtn onClick={() => setUnitId(null)}>
-            <ChevronLeft size={16} /> Tất cả chương
-          </GhostBtn>
-        </div>
+      <div className="mx-auto grid w-full max-w-[760px] gap-4">
         <PageHead crumb={unit.chapter} title={unit.title} sub={unit.vi} />
         {unit.themeNotes && (
+          <HelpDetails label="Theme Notes">
           <div className="grid gap-3">
-            <h2 className="text-lg font-bold">Theme Notes — học trước khi làm Mini-Test</h2>
             {unit.themeNotes.map((note) => (
               <Card key={note.title}>
                 <h3 className="mb-2 font-bold text-[var(--accent-strong)]">{note.title}</h3>
@@ -5382,10 +5705,11 @@ function ChaptersView(props: ViewProps) {
               </Card>
             ))}
           </div>
+          </HelpDetails>
         )}
         {unit.grammarLesson && (
+          <HelpDetails label="Grammar Notes">
           <div className="grid gap-3">
-            <h2 className="text-lg font-bold">Grammar Notes — học trước khi làm Mini-Test</h2>
             {unit.grammarLesson.notes.map((note) => (
               <Card key={note.point}>
                 <p className="font-semibold leading-relaxed">{note.point}</p>
@@ -5397,23 +5721,29 @@ function ChaptersView(props: ViewProps) {
               </Card>
             ))}
           </div>
+          </HelpDetails>
         )}
-        <h2 className="text-lg font-bold">Mini-Test</h2>
         <MiniTestRunner {...props} unit={unit} />
       </div>
     );
   }
 
-  const chapters = ["Chapter 1 · Listening", "Chapter 2 · Grammar Part 5-6", "Chapter 3 · Reading"];
+  const scope = props.scope ?? "lr";
+  const chapters = scope === "grammar" ? ["Chapter 2 · Grammar Part 5-6"] : ["Chapter 1 · Listening", "Chapter 3 · Reading"];
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
         crumb="TOEIC Listening & Reading"
-        title="Bộ luyện theo chương"
-        sub={`Bốn chương theo format sách luyện TOEIC: Listening Part 1-4, Grammar Part 5-6, Reading Part 7 và Practice Test. Mỗi bài học ghi chú trước, làm Mini-Test sau; ngân hàng hiện có ${totalQuestions} câu Part 1-7 và ${VOCAB.length} thẻ từ vựng.`}
+        title={scope === "grammar" ? "Chuyên đề Part 5-6" : "Bộ luyện theo chương"}
+        sub={scope === "grammar" ? "Chapter 2 · Grammar Part 5-6" : `${fmtNum(totalQuestions)} câu · Listening, Reading`}
       />
-      <Card>
-        <h2 className="mb-2.5 font-bold">Lọc bài theo chủ đề & cấp độ</h2>
+      {scope === "lr" && (
+      <div className="flex gap-2" role="tablist" aria-label="Luyện tập theo Part hoặc chương">
+        <Chip active={false} onClick={() => go({ name: "practice" })}>Theo Part</Chip>
+        <Chip active onClick={() => {}}>Theo chương</Chip>
+      </div>
+      )}
+      <FilterDetails label={chTopic !== "Tất cả" || chLevel !== "Tất cả" ? `Lọc · ${chTopic} · ${chLevel}` : "Lọc"}>
         <TopicLevelFilter
           topic={chTopic}
           level={chLevel}
@@ -5423,7 +5753,7 @@ function ChaptersView(props: ViewProps) {
           levelCounts={countBy(units, unitLevel)}
           totalLabel={`${units.length} bài`}
         />
-      </Card>
+      </FilterDetails>
       {chapters.map((chapter) => (
         <section key={chapter} className="grid gap-2.5">
           <h2 className="text-lg font-bold">{chapter}</h2>
@@ -5437,13 +5767,13 @@ function ChaptersView(props: ViewProps) {
                 <button
                   key={u.id}
                   type="button"
-                  onClick={() => setUnitId(u.id)}
+                  onClick={() => go({ name: "chapters", unitId: u.id })}
                   className="flex min-h-14 items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--accent)]"
                 >
                   <StatusIcon done={prog?.status === "done"} started={prog?.status === "in_progress"} />
                   <span className="min-w-0 flex-1">
                     <span className="block font-bold">{u.title}</span>
-                    <span className="block text-sm leading-relaxed text-[var(--dim)]">{u.vi}</span>
+                    <span className="line-clamp-2 block text-sm leading-relaxed text-[var(--dim)]">{u.vi}</span>
                     <span className="mt-1.5 block">
                       <TopicLevelTags
                         topic={classifyTopic(
@@ -5451,11 +5781,8 @@ function ChaptersView(props: ViewProps) {
                             .flatMap((g) => [g.passage ?? "", g.transcript ?? "", ...g.questions.map((q) => q.q)])
                             .join(" "),
                         )}
-                        level={
-                          u.grammarLesson
-                            ? grammarLessonLevel(u.grammarLesson.num)
-                            : levelOfText(u.groups.flatMap((g) => g.questions.map((q) => q.q)).join(" "))
-                        }
+                        level={unitMeta(u).level}
+                        levelLabel={unitMeta(u).label}
                       />
                     </span>
                   </span>
@@ -5468,20 +5795,19 @@ function ChaptersView(props: ViewProps) {
             })}
         </section>
       ))}
+      {scope === "lr" && (
       <section className="grid gap-2.5">
         <h2 className="text-lg font-bold">Chapter 4 · Practice Test</h2>
         <Card>
-          <p className="leading-relaxed">
-            Đề luyện đúng tỉ lệ phòng thi: Part 1: 6, Part 2: 25, Part 3: 39, Part 4: 30, Part 5: 30, Part 6: 16, Part 7: 54 — tổng 200 câu.
-            Listening 45 phút, Reading 75 phút. Có mini-test từng phần, half test và full test; Part 1-2 ẩn chữ đáp án, transcript và giải thích hiện sau khi nộp.
-          </p>
+          <p className="text-sm text-[var(--dim)]">200 câu · Listening 45′ · Reading 75′</p>
           <div className="mt-4">
             <PrimaryBtn onClick={() => go({ name: "mock" })}>
-              <ClipboardList size={17} /> Vào Practice Test
+              <ClipboardList size={17} /> Vào Luyện đề
             </PrimaryBtn>
           </div>
         </Card>
       </section>
+      )}
     </div>
   );
 }
@@ -5495,21 +5821,33 @@ type AlignToken = {
 
 function alignWords(target: string, typed: string) {
   const norm = (s: string) =>
-    s.toLowerCase().replace(/[.,!?;:'"]/g, "").split(/\s+/).filter(Boolean);
+    s
+      .toLowerCase()
+      .replace(/[’]/g, "'")
+      .replace(/n't\b/g, " not")
+      .replace(/'re\b/g, " are")
+      .replace(/'ve\b/g, " have")
+      .replace(/'ll\b/g, " will")
+      .replace(/'d\b/g, " would")
+      .replace(/'m\b/g, " am")
+      .replace(/[-]/g, " ")
+      .replace(/[.,!?;:'"]/g, "")
+      .split(/\s+/)
+      .filter(Boolean);
   const t = norm(target);
   const u = norm(typed);
   const targetWords = target.split(/\s+/).filter(Boolean);
   const dp: number[][] = Array.from({ length: t.length + 1 }, () =>
     new Array(u.length + 1).fill(0),
   );
-  for (let i = 0; i <= t.length; i++) dp[i]![0] = i;
-  for (let j = 0; j <= u.length; j++) dp[0]![j] = j;
+  for (let i = 0; i <= t.length; i++) dp[i]![0] = i * 10;
+  for (let j = 0; j <= u.length; j++) dp[0]![j] = j * 11;
   for (let i = 1; i <= t.length; i++) {
     for (let j = 1; j <= u.length; j++) {
       dp[i]![j] = Math.min(
-        dp[i - 1]![j - 1]! + (t[i - 1] === u[j - 1] ? 0 : 1),
-        dp[i - 1]![j]! + 1,
-        dp[i]![j - 1]! + 1,
+        dp[i - 1]![j - 1]! + (t[i - 1] === u[j - 1] ? 0 : 10),
+        dp[i - 1]![j]! + 10,
+        dp[i]![j - 1]! + 11,
       );
     }
   }
@@ -5520,10 +5858,10 @@ function alignWords(target: string, typed: string) {
     if (i > 0 && j > 0 && t[i - 1] === u[j - 1] && dp[i]![j] === dp[i - 1]![j - 1]) {
       tokens.unshift({ kind: "correct", target: targetWords[i - 1], typed: u[j - 1] });
       i--; j--;
-    } else if (i > 0 && j > 0 && dp[i]![j] === dp[i - 1]![j - 1]! + 1) {
+    } else if (i > 0 && j > 0 && dp[i]![j] === dp[i - 1]![j - 1]! + 10) {
       tokens.unshift({ kind: "wrong", target: targetWords[i - 1], typed: u[j - 1] });
       i--; j--;
-    } else if (i > 0 && dp[i]![j] === dp[i - 1]![j]! + 1) {
+    } else if (i > 0 && dp[i]![j] === dp[i - 1]![j]! + 10) {
       tokens.unshift({ kind: "missing", target: targetWords[i - 1] });
       i--;
     } else if (j > 0) {
@@ -5581,7 +5919,7 @@ function DictationReadAloud({ label }: { label: string }) {
   return (
     <div className="mt-3 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5">
       <p className="text-sm font-semibold">Đọc lại câu này (shadowing)</p>
-      <p className="mt-0.5 text-sm text-[var(--dim)]">Nghe voice, đọc to theo đúng nhịp rồi ghi âm nghe lại giọng của chị.</p>
+      <p className="mt-0.5 text-sm text-[var(--dim)]">Nghe voice, đọc to theo đúng nhịp rồi ghi âm nghe lại giọng của bạn.</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {recording ? (
           <PrimaryBtn onClick={() => recorderRef.current?.stop()}>
@@ -5609,9 +5947,11 @@ function DictationItemPractice({
   showTranscript,
   autoNext,
   marked,
+  existingMistakeQuestions,
   onResult,
   onNext,
   onMarkReview,
+  compact = false,
 }: {
   item: DictationItem;
   speed: number;
@@ -5622,9 +5962,11 @@ function DictationItemPractice({
   showTranscript: boolean;
   autoNext: boolean;
   marked: boolean;
+  existingMistakeQuestions?: Set<string>;
   onResult: (item: DictationItem, pct: number, typed: string) => void;
   onNext?: () => void;
   onMarkReview: (item: DictationItem) => void;
+  compact?: boolean;
 }) {
   const [text, setText] = useState("");
   const [fillValues, setFillValues] = useState<Record<number, string>>({});
@@ -5633,9 +5975,21 @@ function DictationItemPractice({
   const [nextWordHints, setNextWordHints] = useState(0);
   const [result, setResult] = useState<ReturnType<typeof alignWords> | null>(null);
   const [revealed, setRevealed] = useState(false);
+  const [showAnswerImmediately, setShowAnswerImmediately] = useState(() => {
+    try { return window.localStorage.getItem("dictation-show-answer-immediately") !== "off"; } catch { return true; }
+  });
+  const [showFullAnswer, setShowFullAnswer] = useState(false);
+  const [fixedWords, setFixedWords] = useState<Set<string>>(new Set());
   const [playsLeft, setPlaysLeft] = useState(0);
+  const [micListening, setMicListening] = useState(false);
+  const [micError, setMicError] = useState("");
+  const micRef = useRef<{ stop: () => void } | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const remainingRef = useRef(1);
+  const autoNextTimerRef = useRef<number | null>(null);
+  useEffect(() => () => {
+    if (autoNextTimerRef.current !== null) window.clearTimeout(autoNextTimerRef.current);
+  }, [item.id]);
   const words = item.text.replace(/[.,!?;:""]/g, "").split(/\s+/).filter(Boolean);
   const displayWords = item.text.split(/\s+/).filter(Boolean);
   const skeleton = words.map((w) => w[0] + "•".repeat(Math.max(0, w.length - 1))).join("  ");
@@ -5660,29 +6014,43 @@ function DictationItemPractice({
     audio.loop = repeatCount === 0;
     audio.playbackRate = rate;
     audio.currentTime = 0;
-    void audio.play().catch(() => setError("Chưa phát được voice, chị bấm Nghe lại giúp em nhé."));
+    void audio.play().catch(() => setError("Chưa phát được voice, bấm Nghe lại."));
   };
 
   const check = () => {
     if (mode === "full" && !text.trim()) {
-      setError("Chị gõ lại câu nghe được trước rồi bấm Kiểm tra nhé.");
+      setError("Gõ lại câu nghe được trước rồi bấm Kiểm tra.");
       return;
     }
     if (mode !== "full" && blankIndices.some((i) => !(fillValues[i] ?? "").trim())) {
-      setError("Chị điền hết các ô trống trước rồi bấm Kiểm tra nhé.");
+      setError("Điền hết các ô trống trước rồi bấm Kiểm tra.");
       return;
     }
     const r = alignWords(item.text, typedSentence);
+    if (result) {
+      const prevBad = new Set(
+        result.tokens.filter((t) => t.kind === "wrong" || t.kind === "missing").map((t) => (t.target ?? "").toLowerCase()),
+      );
+      setFixedWords(
+        new Set(
+          r.tokens
+            .filter((t) => t.kind === "correct" && prevBad.has((t.target ?? "").toLowerCase()))
+            .map((t) => (t.target ?? "").toLowerCase()),
+        ),
+      );
+    }
     setResult(r);
     setError("");
     onResult(item, r.pct, typedSentence.trim());
     if (autoNext && r.pct >= 80 && onNext) {
-      window.setTimeout(onNext, 1400);
+      if (autoNextTimerRef.current !== null) window.clearTimeout(autoNextTimerRef.current);
+      autoNextTimerRef.current = window.setTimeout(onNext, 1400);
     }
   };
 
   const giveUp = () => {
     setRevealed(true);
+    setShowFullAnswer(true);
     if (!result || result.pct < 80) {
       onResult(item, result?.pct ?? 0, typedSentence.trim());
     }
@@ -5692,27 +6060,81 @@ function DictationItemPractice({
     ? result.tokens.filter((t) => t.kind === "wrong" || t.kind === "missing").map((t) => t.target ?? "")
     : [];
 
+  const toggleMic = () => {
+    if (micListening) {
+      micRef.current?.stop();
+      setMicListening(false);
+      return;
+    }
+    const Ctor = (
+      window as unknown as {
+        SpeechRecognition?: new () => unknown;
+        webkitSpeechRecognition?: new () => unknown;
+      }
+    ).SpeechRecognition ??
+      (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition;
+    if (!Ctor) {
+      setMicError("Trình duyệt này chưa hỗ trợ nhập bằng giọng nói, chị gõ tay giúp em nhé.");
+      return;
+    }
+    const rec = new Ctor() as {
+      lang: string;
+      interimResults: boolean;
+      continuous: boolean;
+      onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+      onerror: (() => void) | null;
+      onend: (() => void) | null;
+      start: () => void;
+      stop: () => void;
+    };
+    rec.lang = "en-US";
+    rec.interimResults = false;
+    rec.continuous = false;
+    rec.onresult = (e) => {
+      let heard = "";
+      for (let i = 0; i < e.results.length; i++) {
+        const alt = e.results[i]?.[0];
+        if (alt) heard += `${alt.transcript} `;
+      }
+      const clean = heard.trim();
+      if (clean) {
+        setText((prev) => (prev.trim() ? `${prev.trim()} ${clean}` : clean));
+        setError("");
+      }
+    };
+    rec.onerror = () => {
+      setMicListening(false);
+      setMicError("Chưa nghe được giọng nói, chị thử lại hoặc gõ tay nhé.");
+    };
+    rec.onend = () => setMicListening(false);
+    try {
+      rec.start();
+      micRef.current = rec;
+      setMicError("");
+      setMicListening(true);
+    } catch {
+      setMicError("Chưa mở được micro, chị kiểm tra quyền micro rồi thử lại nhé.");
+    }
+  };
+
   return (
     <div>
+      {!compact && (
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <span className="flex items-center gap-1.5 text-sm font-semibold">
           <Headphones size={16} className="text-[var(--accent)]" /> {label}
         </span>
         <TopicLevelTags topic={item.topic ?? "Công việc & văn phòng"} level={(item.level as Cefr) ?? "B1"} />
-        <span className="rounded-full bg-[var(--surface-alt)] px-2.5 py-0.5 text-xs font-semibold text-[var(--dim)]">
-          Giọng {item.accent ?? "TOEIC"}
-        </span>
-        {item.speaker && (
-          <span className="rounded-full bg-[var(--surface-alt)] px-2.5 py-0.5 text-xs font-semibold text-[var(--dim)]">
-            Người nói: {item.speaker}
-          </span>
-        )}
         {marked && (
           <span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">
             Đã đánh dấu ôn lại
           </span>
         )}
       </div>
+      )}
+      {compact && marked && (
+        <p className="mb-2"><span className="rounded-full bg-[var(--amber-soft)] px-2.5 py-0.5 text-xs font-bold text-[var(--amber)]">Đã đánh dấu ôn lại</span></p>
+      )}
       <audio
         ref={audioRef}
         key={item.id}
@@ -5738,16 +6160,13 @@ function DictationItemPractice({
       />
       {showTranscript && (
         <p className="mt-2 rounded-[var(--radius)] bg-[var(--accent-soft)] px-3.5 py-2.5 leading-relaxed">
-          <strong>Transcript:</strong> {item.text}
+          <strong>Transcript:</strong> <TappableText text={item.text} />
           <span className="block text-sm text-[var(--dim)]">{item.meaning}</span>
         </p>
       )}
       <div className="mt-2.5 flex flex-wrap gap-2">
         <GhostBtn onClick={() => play(speed)}>
           <Volume2 size={16} /> Nghe lại
-        </GhostBtn>
-        <GhostBtn onClick={() => play(0.75)}>
-          <Volume2 size={16} /> Nghe chậm 0.75x
         </GhostBtn>
         <VoiceRepeatSelect value={repeatCount} onChange={onRepeatCount} />
         <GhostBtn
@@ -5758,12 +6177,8 @@ function DictationItemPractice({
           <Lightbulb size={16} /> Gợi ý {hint}/3
         </GhostBtn>
       </div>
-      {repeatCount !== 1 && (
-        <p role="status" className="mt-1.5 text-sm font-medium text-[var(--accent-strong)]">
-          {repeatCount === 0
-            ? "Voice sẽ lặp vô tận ∞ đến khi chị bấm dừng hoặc đổi số lần lặp."
-            : `Voice sẽ phát ${repeatCount} lần mỗi lượt nghe${playsLeft > 0 ? ` · còn ${playsLeft} lượt` : ""}.`}
-        </p>
+      {playsLeft > 0 && repeatCount !== 1 && (
+        <span role="status" className="sr-only">Còn {playsLeft} lượt phát</span>
       )}
       {hint >= 1 && (
         <p className="mt-2.5 rounded-[var(--radius)] bg-[var(--amber-soft)] px-3.5 py-2.5 leading-relaxed">
@@ -5783,8 +6198,10 @@ function DictationItemPractice({
       )}
 
       {mode === "full" ? (
-        <label className="mt-3.5 block">
-          <span className="mb-1.5 block text-sm font-semibold">Câu chị nghe được (tiếng Anh)</span>
+        <>
+        <div className="mt-4 flex items-start gap-2">
+        <label className="block min-w-0 flex-1">
+          <span className="sr-only">Câu nghe được</span>
           <textarea
             {...FIELDS.recordMistake.userAnswer}
             value={text}
@@ -5798,13 +6215,30 @@ function DictationItemPractice({
                 check();
               }
             }}
-            rows={2}
+            rows={3}
+            spellCheck={false}
+            autoCorrect="off"
+            autoCapitalize="off"
             placeholder="Type what you hear..."
             aria-label={`Gõ lại ${label}`}
-            className="w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3.5 leading-relaxed"
+            className="w-full rounded-[var(--radius)] border-2 border-[var(--accent)] bg-[var(--surface)] p-4 text-lg leading-relaxed shadow-[0_3px_0_rgba(71,105,170,0.14)]"
           />
-          <span className="mt-1 block text-xs text-[var(--dim)]">Ctrl + Enter để kiểm tra nhanh.</span>
         </label>
+        <button
+          type="button"
+          onClick={toggleMic}
+          aria-label={micListening ? "Dừng nhập bằng giọng nói" : "Nói để nhập đáp án"}
+          title={micListening ? "Đang nghe... bấm để dừng" : "Nói để nhập"}
+          className={`btn-pop-soft flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 ${micListening ? "border-[var(--red)] bg-[var(--red-soft)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--accent-strong)]"}`}
+        >
+          <Mic size={19} className={micListening ? "voice-playing-icon text-[var(--red)]" : undefined} aria-hidden />
+        </button>
+        </div>
+        {micListening && <p role="status" className="mt-1.5 text-sm font-semibold text-[var(--red)]">Đang nghe... bấm mic để dừng</p>}
+        {micError && (
+          <p role="alert" className="mt-1.5 text-sm font-medium text-[var(--red)]">{micError}</p>
+        )}
+        </>
       ) : (
         <div className="mt-3.5">
           <p className="mb-1.5 text-sm font-semibold">
@@ -5836,8 +6270,87 @@ function DictationItemPractice({
           {error}
         </p>
       )}
-      <div className="mt-3 flex flex-wrap gap-2">
+      {result && (
+        <div role="status" aria-live="polite" className={`mt-3 rounded-[var(--radius)] border-2 p-3.5 leading-relaxed ${result.pct >= 80 ? "border-[var(--green)] bg-[var(--green-soft)]" : "border-[var(--amber)] bg-[var(--amber-soft)]"}`}>
+          <p className={`flex flex-wrap items-center gap-2 font-bold ${result.pct >= 80 ? "text-[var(--green)]" : "text-[var(--amber)]"}`}>
+            {result.pct >= 80 ? <CheckCircle2 size={19} aria-hidden /> : <span aria-hidden>⚠</span>}
+            {result.pct >= 100 ? "Đúng hết" : result.pct >= 80 ? "Đúng" : "Chưa đúng"} · {result.pct}% · {result.correct}/{result.total} từ
+            <span className="text-sm font-semibold text-[var(--dim)]">
+              Sai {result.wrong} · Thiếu {result.missing} · Thừa {result.extra}
+            </span>
+          </p>
+          {(showAnswerImmediately || showFullAnswer || revealed) && (
+            <p className="mt-2 flex flex-wrap items-end gap-x-2 gap-y-2 text-lg leading-relaxed" aria-label="Đáp án che sao theo từng từ">
+              {(() => {
+                let hintShown = 0;
+                return result.tokens.map((t, i) => {
+                  const stars = "*".repeat(Math.max(1, (t.target ?? "").replace(/[.,!?;:"]/g, "").length));
+                  if (t.kind === "correct") {
+                    const wasFixed = fixedWords.has((t.target ?? "").toLowerCase());
+                    return (
+                      <span key={i} className={wasFixed ? "font-extrabold text-[var(--green)] underline decoration-2 underline-offset-4" : "font-semibold text-[var(--green)]"} aria-label={wasFixed ? `${t.target} (đã sửa đúng)` : undefined}>
+                        {t.target}
+                      </span>
+                    );
+                  }
+                  if (t.kind === "extra") return <span key={i} className="font-semibold text-[var(--amber)] line-through decoration-2" aria-label={`từ thừa ${t.typed}`}>+{t.typed}</span>;
+                  hintShown += 1;
+                  const revealWord = showFullAnswer || revealed || hintShown <= nextWordHints;
+                  if (revealWord) return <span key={i} className="font-bold text-[var(--green)]">{t.target}</span>;
+                  if (t.kind === "wrong")
+                    return (
+                      <span key={i} className="inline-flex flex-col items-center leading-tight">
+                        <span className="text-base font-semibold text-[var(--red)] line-through decoration-2">{t.typed}</span>
+                        <span aria-label="từ sai, đáp án đang che sao" className="tracking-wider text-[var(--dim)]">{stars}</span>
+                      </span>
+                    );
+                  return (
+                    <span key={i} className="inline-flex flex-col items-center leading-tight">
+                      <span className="text-xs font-bold text-[var(--amber)]">thiếu</span>
+                      <span aria-label="từ còn thiếu, đáp án đang che sao" className="tracking-wider text-[var(--amber)]">{stars}</span>
+                    </span>
+                  );
+                });
+              })()}
+            </p>
+          )}
+          {result.pct < 80 && <p className="mt-1.5 text-sm text-[var(--dim)]">Sửa ngay trong ô trên rồi bấm Kiểm tra lại, kết quả cập nhật tại chỗ.</p>}
+        </div>
+      )}
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            aria-label="Hiện đáp án ngay"
+            checked={showAnswerImmediately}
+            onChange={(e) => {
+              setShowAnswerImmediately(e.target.checked);
+              try { window.localStorage.setItem("dictation-show-answer-immediately", e.target.checked ? "on" : "off"); } catch { /* bỏ qua */ }
+            }}
+            className="h-5 w-5 accent-[var(--accent)]"
+          />
+          Hiện đáp án ngay
+        </label>
+        <label className="flex min-h-11 cursor-pointer items-center gap-2 font-medium">
+          <input
+            type="checkbox"
+            aria-label="Hiện toàn bộ đáp án"
+            checked={showFullAnswer}
+            onChange={(e) => setShowFullAnswer(e.target.checked)}
+            className="h-5 w-5 accent-[var(--accent)]"
+          />
+          Hiện toàn bộ đáp án
+        </label>
+      </div>
+      <div className="sticky bottom-20 z-20 mt-4 flex flex-wrap items-center gap-2 rounded-[28px] border border-[var(--border)] bg-[var(--surface)]/95 p-2 shadow-[var(--shadow-lift)] backdrop-blur lg:bottom-4">
         <PrimaryBtn onClick={check}>{result ? "Kiểm tra lại" : "Kiểm tra"}</PrimaryBtn>
+        {onNext && (
+          <GhostBtn onClick={onNext}>
+            Bỏ qua <SkipForward size={16} />
+          </GhostBtn>
+        )}
+      </div>
+      <div className="mt-2.5 flex flex-wrap gap-2">
         {result && result.pct < 80 && nextHintWords.length > nextWordHints && (
           <GhostBtn onClick={() => setNextWordHints((n) => n + 1)}>
             <Lightbulb size={16} /> Gợi ý từ tiếp theo
@@ -5851,99 +6364,231 @@ function DictationItemPractice({
         <GhostBtn onClick={() => onMarkReview(item)} ariaLabel={`Đánh dấu ôn lại ${label}`}>
           <Bookmark size={16} /> {marked ? "Đã đánh dấu ôn" : "Đánh dấu ôn lại"}
         </GhostBtn>
-        {onNext && (
-          <GhostBtn onClick={onNext}>
-            Bỏ qua câu <SkipForward size={16} />
-          </GhostBtn>
-        )}
       </div>
       {nextWordHints > 0 && nextHintWords.length > 0 && (
         <p role="status" className="mt-2.5 rounded-[var(--radius)] bg-[var(--amber-soft)] px-3.5 py-2.5 leading-relaxed">
           <strong>Từ gợi ý tiếp theo:</strong> {nextHintWords.slice(0, nextWordHints).join(" · ")}
-          <span className="block text-sm">Chị sửa/điền tiếp vào ô trên rồi bấm Kiểm tra lại nhé.</span>
+          <span className="block text-sm">Sửa/điền tiếp vào ô trên rồi bấm Kiểm tra lại.</span>
         </p>
       )}
-      {result && (
-        <div role="status" className="mt-4 rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-relaxed">
-          <p className={`font-bold ${result.pct >= 80 ? "text-[var(--green)]" : "text-[var(--amber)]"}`}>
-            Đúng {result.pct}% · {result.correct}/{result.total} từ
-            {result.pct >= 80 ? " — qua câu này." : " — sửa các chỗ gạch đỏ/ô trống rồi kiểm tra lại."}
-          </p>
-          <p className="mt-1 text-sm text-[var(--dim)]">
-            Đúng {result.correct} · Sai {result.wrong} · Thiếu {result.missing} · Thừa {result.extra}
-          </p>
-          <p className="mt-2.5 text-sm font-semibold text-[var(--dim)]">Đối chiếu từng từ</p>
-          <p className="mt-1 flex flex-wrap items-end gap-x-2 gap-y-2 text-lg leading-relaxed" aria-label="Kết quả đối chiếu từng từ">
-            {result.tokens.map((t, i) => {
-              if (t.kind === "correct") return <span key={i} className="font-medium text-[var(--green)]">{t.target}</span>;
-              if (t.kind === "wrong")
-                return (
-                  <span key={i} className="inline-flex flex-col items-center leading-tight">
-                    <span className="font-semibold text-[var(--red)] line-through decoration-2">{t.typed}</span>
-                    <span aria-label="ô trống cần sửa" className="border-b-2 border-dashed border-[var(--red)] px-1 text-sm text-[var(--red)]">
-                      {"_".repeat(Math.max(3, (t.target ?? "").replace(/[.,!?;:]/g, "").length))}
-                    </span>
-                  </span>
-                );
-              if (t.kind === "missing")
-                return (
-                  <span key={i} aria-label="từ còn thiếu, ô trống cần điền" className="inline-flex flex-col items-center leading-tight">
-                    <span className="text-sm font-semibold text-[var(--amber)]">thiếu</span>
-                    <span className="border-b-2 border-dashed border-[var(--amber)] px-1 text-[var(--amber)]">
-                      {"_".repeat(Math.max(3, (t.target ?? "").replace(/[.,!?;:]/g, "").length))}
-                    </span>
-                  </span>
-                );
-              return (
-                <span key={i} className="font-semibold text-[var(--amber)] line-through decoration-2" aria-label={`từ thừa ${t.typed}`}>
-                  +{t.typed}
-                </span>
-              );
-            })}
-          </p>
-          <p className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-[var(--dim)]">
-            <span className="text-[var(--green)]">Xanh = đúng</span>
-            <span className="text-[var(--red)]">Gạch đỏ + ô trống = sai, cần sửa</span>
-            <span className="text-[var(--amber)]">Ô trống vàng = thiếu, cần điền · +gạch = thừa</span>
-          </p>
-          {(revealed || result.pct >= 80 || showTranscript) && (
-            <>
-              <p className="mt-3 text-sm font-semibold text-[var(--dim)]">Transcript</p>
-              <p className="text-lg leading-relaxed">{item.text}</p>
-              <p className="mt-2 text-sm text-[var(--dim)]">Nghĩa: {item.meaning}</p>
-              <p className="text-sm text-[var(--dim)]">Điểm cần chú ý: {item.focus}</p>
-              <DictationReadAloud label={label} />
-            </>
+      {result && (revealed || showFullAnswer || result.pct >= 80 || showTranscript) && (
+        <div className="mt-4 rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-relaxed">
+          <p className="text-sm font-semibold text-[var(--dim)]">Transcript · chạm từ gạch chấm để tra nghĩa</p>
+          <p className="text-lg leading-relaxed"><TappableText text={item.text} /></p>
+          <p className="mt-2 text-sm text-[var(--dim)]">Nghĩa: {item.meaning}</p>
+          <p className="text-sm text-[var(--dim)]">Điểm cần chú ý: {item.focus}</p>
+          <DictationReadAloud label={label} />
+        </div>
+      )}
+      {result && result.pct < 80 && (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {!revealed && (
+            <GhostBtn onClick={() => play(0.75)}>
+              <RotateCcw size={16} /> Nghe chậm & sửa lại
+            </GhostBtn>
           )}
-          {result.pct < 80 && !revealed && (
-            <div className="mt-3 flex flex-wrap gap-2">
-              <GhostBtn onClick={() => play(0.75)}>
-                <RotateCcw size={16} /> Nghe chậm & sửa lại
-              </GhostBtn>
-            </div>
-          )}
+          <MistakeCardButton
+            source="Dictation"
+            question={`Nghe chép (${item.topic ?? ""} · ${item.level ?? ""}): ${item.meaning}`}
+            correctAnswer={item.text}
+            userAnswer={typedSentence.trim()}
+            explain={`Đúng ${result.pct}% số từ. Điểm cần chú ý: ${item.focus}.`}
+            existing={existingMistakeQuestions?.has(`Nghe chép (${item.topic ?? ""} · ${item.level ?? ""}): ${item.meaning}`)}
+          />
         </div>
       )}
       {revealed && !result && (
         <div role="status" className="mt-4 rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-relaxed">
-          <p className="text-sm font-semibold text-[var(--dim)]">Đáp án</p>
-          <p className="text-lg leading-relaxed">{item.text}</p>
+          <p className="text-sm font-semibold text-[var(--dim)]">Đáp án · chạm từ gạch chấm để tra nghĩa</p>
+          <p className="text-lg leading-relaxed"><TappableText text={item.text} /></p>
           <p className="mt-2 text-sm text-[var(--dim)]">Nghĩa: {item.meaning}</p>
           <p className="text-sm text-[var(--dim)]">Điểm cần chú ý: {item.focus}</p>
           <DictationReadAloud label={label} />
+          <div className="mt-3">
+            <MistakeCardButton
+              source="Dictation"
+              question={`Nghe chép (${item.topic ?? ""} · ${item.level ?? ""}): ${item.meaning}`}
+              correctAnswer={item.text}
+              userAnswer={typedSentence.trim()}
+              explain={`Chưa chép đúng câu này. Điểm cần chú ý: ${item.focus}.`}
+              existing={existingMistakeQuestions?.has(`Nghe chép (${item.topic ?? ""} · ${item.level ?? ""}): ${item.meaning}`)}
+            />
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: ViewProps) {
+// ---- Nghe luyện theo chủ đề & cấp độ A1-C2 (cấu trúc tham khảo English Listening Practice,
+// nội dung gốc + map toàn bộ Dictation/nghe viết từ vựng hiện có, số lesson/parts thật) ----
+const LISTENING_LEVELS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const LISTENING_CATS: { id: string; title: string; video?: boolean; art: string; artAlt: string }[] = [
+  { id: "short-stories", title: "Short Stories", art: cuteThumbReading, artAlt: "Cô bé tóc mây đọc sách" },
+  { id: "conversations", title: "Conversations", art: cuteThumbPair, artAlt: "Cô bé và cậu bé tóc mây trò chuyện" },
+  { id: "random-sentences", title: "Random Sentences", art: cuteThumbRandom, artAlt: "Cô bé tóc mây với bong bóng thoại" },
+  { id: "stories-kids", title: "Stories for Kids", video: true, art: cuteThumbKids, artAlt: "Cô bé tóc mây đỏ cầm quả dâu" },
+  { id: "toeic", title: "TOEIC Listening", art: cuteThumbToeic, artAlt: "Cậu bé đeo tai nghe cầm cặp đi làm" },
+  { id: "ielts", title: "IELTS Listening", art: cuteThumbGraduation, artAlt: "Cô bé tóc mây hồng đội mũ tốt nghiệp" },
+  { id: "random-videos", title: "Random Videos", video: true, art: cuteThumbVideo, artAlt: "Cậu bé tóc mây cầm máy ảnh" },
+  { id: "news", title: "News", video: true, art: cuteThumbNews, artAlt: "Cô bé tóc mây cầm tờ báo cuộn" },
+  { id: "ted", title: "TED Talks", video: true, art: cuteThumbIdea, artAlt: "Cậu bé tóc mây cầm bóng đèn ý tưởng" },
+  { id: "toefl", title: "TOEFL Listening", art: cuteThumbBooks, artAlt: "Cô bé tóc mây ôm chồng sách" },
+  { id: "medical", title: "Medical English (OET)", art: cuteThumbMedical, artAlt: "Em bé tóc mây xanh cầm bảng kẹp trái tim" },
+  { id: "ipa", title: "IPA", art: cuteThumbListening, artAlt: "Cô bé tóc mây đeo tai nghe xanh" },
+  { id: "numbers", title: "Numbers", art: cuteThumbNumbers, artAlt: "Em bé tóc mây tím với bàn tính" },
+  { id: "spelling-names", title: "Spelling Names", art: cuteThumbWriting, artAlt: "Cậu bé tóc mây cầm bút chì và giấy" },
+];
+
+interface ListeningLesson {
+  id: string;
+  cat: string;
+  title: string;
+  level: string;
+  items: DictationItem[];
+}
+
+function chunkItems<T>(arr: T[], size: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < arr.length; i += size) out.push(arr.slice(i, i + size));
+  return out;
+}
+
+function buildListeningLessons(
+  conversations: { id: string; title: string; topic: string; level: string; lines: DictationItem[] }[],
+): ListeningLesson[] {
+  const lessons: ListeningLesson[] = [];
+  const byLevel = (a: ListeningLesson, b: ListeningLesson) =>
+    LISTENING_LEVELS.indexOf(a.level) - LISTENING_LEVELS.indexOf(b.level) || a.title.localeCompare(b.title);
+
+  // Conversations: 52 đoạn hiện có (25 câu) + lesson gốc A1/C1/C2.
+  for (const c of conversations) {
+    lessons.push({ id: `conv-${c.id}`, cat: "conversations", title: c.title, level: c.level, items: c.lines });
+  }
+  // Random Sentences: toàn bộ 1.404 câu chia set 20 theo cấp + câu gốc A1/C1/C2.
+  for (const level of ["A2", "B1", "B2"]) {
+    const items = DICTATION.filter((d) => d.level === level);
+    chunkItems(items, 20).forEach((set, i) => {
+      lessons.push({
+        id: `rand-map-${level}-${i + 1}`,
+        cat: "random-sentences",
+        title: `Random Sentences · ${level} · Set ${i + 1}`,
+        level,
+        items: set,
+      });
+    });
+  }
+  // TOEIC Listening: toàn bộ câu theo chủ đề TOEIC × cấp, set 25 câu.
+  for (const topic of TOEIC_TOPICS) {
+    for (const level of ["A2", "B1", "B2"]) {
+      const items = DICTATION.filter((d) => d.topic === topic && d.level === level);
+      chunkItems(items, 25).forEach((set, i) => {
+        lessons.push({
+          id: `toeic-map-${topic}-${level}-${i + 1}`,
+          cat: "toeic",
+          title: `${topic} · ${level}${chunkItems(items, 25).length > 1 ? ` · Set ${i + 1}` : ""}`,
+          level,
+          items: set,
+        });
+      });
+    }
+  }
+  // IPA: nghe viết từ vựng A1-C2 hiện có, set 20 từ (audio từ + câu ví dụ).
+  for (const level of LISTENING_LEVELS) {
+    const words = dictationWords(level).filter((w) => w.wordAudio ?? (w.vocabId ? VOCAB_AUDIO[w.vocabId]?.src : undefined));
+    chunkItems(words, 20).forEach((set, i) => {
+      lessons.push({
+        id: `ipa-map-${level}-${i + 1}`,
+        cat: "ipa",
+        title: `IPA · ${level} · Set ${i + 1}`,
+        level,
+        items: set.map((w) => ({
+          id: `ipa-${level}-${w.id}`,
+          audio: w.wordAudio ?? (w.vocabId ? (VOCAB_AUDIO[w.vocabId]?.src ?? "") : ""),
+          text: `${w.word}. ${w.example}`,
+          meaning: w.exampleVi,
+          focus: `IPA ${w.ipa || w.pos} · ${w.word}: ${w.meaning}`,
+          topic: "IPA",
+          level,
+        })),
+      });
+    });
+  }
+  // Lesson gốc mới (Short Stories/Kids/News/TED-style/IELTS/TOEFL/Medical/Videos/
+  // Numbers/Spelling + bổ sung cấp thiếu cho Conversations/Random/TOEIC).
+  for (const l of NEW_LISTENING_LESSONS) {
+    lessons.push({ id: l.id, cat: l.cat, title: l.title, level: l.level, items: l.items });
+  }
+  return lessons.sort((a, b) =>
+    LISTENING_CATS.findIndex((c) => c.id === a.cat) - LISTENING_CATS.findIndex((c) => c.id === b.cat) || byLevel(a, b),
+  );
+}
+
+function listeningLevelsLabel(lessons: ListeningLesson[]): string {
+  const present = LISTENING_LEVELS.filter((lv) => lessons.some((l) => l.level === lv));
+  if (present.length === 0) return "—";
+  if (present.length === 1) return present[0] ?? "—";
+  const first = present[0] ?? "";
+  const last = present[present.length - 1] ?? "";
+  const contiguous =
+    LISTENING_LEVELS.indexOf(last) - LISTENING_LEVELS.indexOf(first) === present.length - 1;
+  return contiguous ? `${first}-${last}` : present.join(", ");
+}
+
+/** Thumbnail cô bé cậu bé bản gọn v3 cho từng chủ đề nghe luyện. */
+function ListeningTopicArt({ cat, size = "md" }: { cat: (typeof LISTENING_CATS)[number]; size?: "sm" | "md" | "lg" }) {
+  return (
+    <span className="relative block shrink-0">
+      <img
+        src={cat.art}
+        alt={cat.artAlt}
+        width={size === "lg" ? 112 : size === "sm" ? 52 : 96}
+        height={size === "lg" ? 112 : size === "sm" ? 52 : 96}
+        loading="lazy"
+        className={`art-frame ${size === "lg" ? "h-24 w-24 sm:h-28 sm:w-28" : size === "sm" ? "h-[52px] w-[52px]" : "h-20 w-20 min-[420px]:h-24 min-[420px]:w-24"}`}
+      />
+      {cat.video && (
+        <span className="absolute -right-1.5 -top-1.5 inline-flex items-center gap-1 rounded-full bg-[var(--coral)] px-2 py-0.5 text-[11px] font-bold text-white shadow-[0_2px_0_rgba(71,105,170,0.18)]">
+          <Play size={11} /> Video
+        </span>
+      )}
+    </span>
+  );
+}
+
+function DictationView({ go, state, onLesson, onAttempt, onMistake, showToast, page, convIdParam, topicIdParam, lessonIdParam }: ViewProps & { page: "hub" | "conversations" | "conversation" | "transcript" | "singles" | "mistakes" | "settings" | "progress" | "topic" | "lesson"; convIdParam?: string; topicIdParam?: string; lessonIdParam?: string }) {
   const queryClient = useQueryClient();
-  const [mode, setMode] = useState<"singles" | "conversations" | "mistakes">("conversations");
-  const [practiceMode, setPracticeMode] = useState<DictationPracticeMode>("full");
-  const [topic, setTopic] = useState("Tất cả");
-  const [level, setLevel] = useState("Tất cả");
-  const [speed, setSpeed] = useState(1);
+  const mode: "singles" | "conversations" | "mistakes" = page === "singles" ? "singles" : page === "mistakes" ? "mistakes" : "conversations";
+  const savedPrefs = (() => {
+    try { return JSON.parse(window.localStorage.getItem("dictation-prefs") ?? "{}") as Record<string, unknown>; }
+    catch { return {} as Record<string, unknown>; }
+  })();
+  const [practiceMode, setPracticeMode] = useState<DictationPracticeMode>(
+    savedPrefs.practiceMode === "fill-medium" || savedPrefs.practiceMode === "fill-hard" ? savedPrefs.practiceMode : "full",
+  );
+  const [topic, setTopic] = useState(typeof savedPrefs.topic === "string" ? savedPrefs.topic : "Tất cả");
+  const [level, setLevel] = useState(typeof savedPrefs.level === "string" ? savedPrefs.level : "Tất cả");
+  const [speed, setSpeed] = useState(typeof savedPrefs.speed === "number" ? savedPrefs.speed : 1);
+  const [pinnedConvIds, setPinnedConvIds] = useState<Set<string>>(() => {
+    try { return new Set(JSON.parse(window.localStorage.getItem("dictation-pinned-convs") ?? "[]") as string[]); }
+    catch { return new Set(); }
+  });
+  const [lastConvId, setLastConvId] = useState<string | null>(() => {
+    try { return window.localStorage.getItem("dictation-last-conv"); } catch { return null; }
+  });
+  const [convTab, setConvTab] = useState<"practice" | "transcript">("practice");
+  const togglePinConv = (id: string) => {
+    setPinnedConvIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      try { window.localStorage.setItem("dictation-pinned-convs", JSON.stringify([...next])); } catch { /* bỏ qua */ }
+      return next;
+    });
+  };
+  const rememberConv = (id: string) => {
+    setLastConvId(id);
+    try { window.localStorage.setItem("dictation-last-conv", id); } catch { /* bỏ qua */ }
+  };
   const [repeatCount, setRepeatCountState] = useState<number>(() => {
     try {
       const saved = window.localStorage.getItem("dictation-repeat-voice");
@@ -5956,15 +6601,19 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
     setRepeatCountState(n);
     try { window.localStorage.setItem("dictation-repeat-voice", String(n)); } catch { /* bỏ qua */ }
   };
-  const [autoNext, setAutoNext] = useState(false);
-  const [showTranscript, setShowTranscript] = useState(false);
+  const [autoNext, setAutoNext] = useState(savedPrefs.autoNext === true);
+  const [convQuery, setConvQuery] = useState("");
+  const [showTranscript, setShowTranscript] = useState(savedPrefs.showTranscript === true);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("dictation-prefs", JSON.stringify({ practiceMode, topic, level, speed, autoNext, showTranscript }));
+    } catch { /* bỏ qua */ }
+  }, [practiceMode, topic, level, speed, autoNext, showTranscript]);
   const [index, setIndex] = useState(0);
   const [convId, setConvId] = useState<string | null>(null);
   const [lineIndex, setLineIndex] = useState(0);
   const [checkedLines, setCheckedLines] = useState<Set<string>>(new Set());
   const [markedIds, setMarkedIds] = useState<Set<string>>(new Set());
-  const lessons = lessonMap(state);
-  const prog = lessons.get("dictation");
   const doneIds = new Set(
     state.lessons
       .filter((l) => l.lessonId.startsWith("dict-") && l.status === "done")
@@ -6013,10 +6662,17 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
   const filteredConvs = conversations.filter(
     (c) =>
       (topic === "Tất cả" || c.topic === topic) &&
-      (level === "Tất cả" || c.level === level),
+      (level === "Tất cả" || c.level === level) &&
+      (convQuery.trim() === "" || c.title.toLowerCase().includes(convQuery.toLowerCase()) || c.topic.toLowerCase().includes(convQuery.toLowerCase())),
   );
+  const recentConv =
+    conversations.find((c) => c.id === lastConvId && c.lines.some((l) => !doneIds.has(l.id))) ??
+    conversations.find((c) => {
+      const done = c.lines.filter((l) => doneIds.has(l.id)).length;
+      return done > 0 && done < c.lines.length;
+    });
   const activeConv =
-    filteredConvs.find((c) => c.id === convId) ?? filteredConvs[0] ?? null;
+    conversations.find((c) => c.id === (convIdParam ?? convId)) ?? filteredConvs[0] ?? null;
   const activeLine = activeConv
     ? activeConv.lines[Math.min(lineIndex, activeConv.lines.length - 1)]
     : null;
@@ -6073,10 +6729,67 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
     showToast("Đã đánh dấu câu này để ôn lại");
   };
 
-  const switchMode = (next: typeof mode) => {
-    setMode(next);
-    setIndex(0);
-    setLineIndex(0);
+
+  // Nghe luyện theo chủ đề & cấp độ
+  const listeningLessons = useMemo(() => buildListeningLessons(conversations), [conversations]);
+  const activeCat = LISTENING_CATS.find((c) => c.id === topicIdParam) ?? null;
+  const activeLesson = listeningLessons.find((l) => l.id === lessonIdParam) ?? null;
+  const [topicQuery, setTopicQuery] = useState("");
+  const [topicLevel, setTopicLevel] = useState("All levels");
+  const [openSections, setOpenSections] = useState<Set<number>>(new Set([0]));
+  const [lessonTab, setLessonTab] = useState<"dictation" | "transcript">("dictation");
+  const [partIndex, setPartIndex] = useState(0);
+  const [fullAudioPlaying, setFullAudioPlaying] = useState(false);
+  const fullAudioRef = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    setTopicQuery("");
+    setTopicLevel("All levels");
+    setOpenSections(new Set([0]));
+  }, [topicIdParam]);
+  useEffect(() => {
+    setLessonTab("dictation");
+    setPartIndex(0);
+    setFullAudioPlaying(false);
+    fullAudioRef.current?.pause();
+  }, [lessonIdParam]);
+  const topicLessons = activeCat
+    ? listeningLessons.filter(
+        (l) =>
+          l.cat === activeCat.id &&
+          (topicLevel === "All levels" || l.level === topicLevel) &&
+          (topicQuery.trim() === "" || l.title.toLowerCase().includes(topicQuery.trim().toLowerCase())),
+      )
+    : [];
+  const topicSections = chunkItems(topicLessons, 20);
+  const lessonPart = activeLesson
+    ? activeLesson.items[Math.min(partIndex, activeLesson.items.length - 1)]
+    : null;
+  const playFullAudio = () => {
+    if (!activeLesson) return;
+    if (fullAudioPlaying) {
+      fullAudioRef.current?.pause();
+      setFullAudioPlaying(false);
+      return;
+    }
+    const queue = activeLesson.items.map((it) => it.audio).filter(Boolean);
+    let idx = 0;
+    const audio = fullAudioRef.current ?? new Audio();
+    fullAudioRef.current = audio;
+    audio.playbackRate = speed;
+    const playNext = () => {
+      const src = queue[idx];
+      if (!src) {
+        setFullAudioPlaying(false);
+        return;
+      }
+      idx += 1;
+      audio.src = src;
+      audio.playbackRate = speed;
+      void audio.play().catch(() => setFullAudioPlaying(false));
+    };
+    audio.onended = playNext;
+    setFullAudioPlaying(true);
+    playNext();
   };
 
   const itemProps = {
@@ -6088,32 +6801,288 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
     autoNext,
     onResult: recordResult,
     onMarkReview: markReview,
+    existingMistakeQuestions: new Set(
+      state.mistakes.filter((m) => m.source === "Dictation").map((m) => m.question),
+    ),
   };
 
   return (
-    <div className="mx-auto grid w-full max-w-3xl min-w-0 gap-4">
+    <div className={`mx-auto grid w-full min-w-0 gap-4 ${page === "hub" || page === "topic" ? "max-w-5xl" : "max-w-3xl"}`}>
       <PageHead
+        art={page === "hub" ? cuteThumbPair : undefined}
+        artAlt="Cô bé và cậu bé tóc mây trò chuyện"
         crumb="Luyện nghe · Dictation"
-        title="Dictation: nghe và gõ lại"
-        sub={`${DICTATION.length} câu (${conversations.length} hội thoại × 25 câu + ${singles.length} câu đơn) · Đạt ≥ 80% qua câu · Đã qua ${doneIds.size}/${DICTATION.length} câu.${prog?.status === "done" ? " Đã hoàn thành." : ""}`}
+        title={page === "topic" ? (activeCat?.title ?? "Nghe luyện") : page === "lesson" ? (activeLesson?.title ?? "Bài nghe luyện") : page === "conversations" ? `Danh sách ${conversations.length} conversation` : page === "conversation" || page === "transcript" ? (activeConv ? activeConv.title : "Conversation") : page === "singles" ? "Dictation câu đơn" : page === "mistakes" ? "Ôn câu sai Dictation" : page === "settings" ? "Cài đặt Dictation" : page === "progress" ? "Tiến độ theo chủ đề" : "Dictation nghe chép"}
+        sub={page === "hub" ? `${fmtNum(DICTATION.length)} câu · đã qua ${doneIds.size}` : page === "conversations" ? "Mỗi đoạn 25 câu" : page === "lesson" && activeLesson ? `${activeLesson.items.length} parts` : page === "topic" && activeCat ? `${listeningLessons.filter((l) => l.cat === activeCat.id).length} lessons · Levels: ${listeningLevelsLabel(listeningLessons.filter((l) => l.cat === activeCat.id))}` : undefined}
       />
-
-      <div className="flex flex-wrap gap-2" aria-label="Chọn dạng dictation">
-        <Chip active={mode === "conversations"} onClick={() => switchMode("conversations")}>
-          Hội thoại · {conversations.length} đoạn × 25 câu
-        </Chip>
-        <Chip active={mode === "singles"} onClick={() => switchMode("singles")}>
-          Câu đơn · {singles.length} câu
-        </Chip>
-        <Chip active={mode === "mistakes"} onClick={() => switchMode("mistakes")}>
-          Ôn câu sai · {mistakeItems.length} câu
-        </Chip>
-      </div>
-
-      <Collapsible
-        title="Cài đặt Dictation"
-        sub={`${practiceMode === "full" ? "Chép cả câu" : practiceMode === "fill-medium" ? "Điền từ vừa" : "Điền từ khó"} · ${speed}x · Lặp ${voiceRepeatLabel(repeatCount)}`}
-      >
+      {page === "hub" && (
+        <nav className="grid gap-2.5" aria-label="Chọn dạng dictation">
+          <button
+            type="button"
+            onClick={() => go({ name: "dictation", page: "conversations" })}
+            className="paper-card btn-pop-soft cute-shadow flex min-h-24 items-center gap-4 border-[1.5px] border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 text-left transition hover:border-[var(--accent)]"
+          >
+            <img src={cuteThumbPair} alt="Cô bé và cậu bé tóc mây trò chuyện" width={76} height={76} className="art-frame h-[68px] w-[68px] shrink-0 sm:h-[76px] sm:w-[76px]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-lg font-bold">Hội thoại</span>
+              <span className="block text-sm text-[var(--dim)]">{conversations.length} đoạn × 25 câu</span>
+            </span>
+            <ChevronRight size={22} className="shrink-0 text-[var(--dim)]" />
+          </button>
+          <div className="grid gap-2.5 sm:grid-cols-3">
+            <NavCard title="Câu đơn" desc={`${singles.length} câu`} art={cuteThumbRandom} artAlt="Cô bé tóc mây với bong bóng thoại" onClick={() => go({ name: "dictation", page: "singles" })} />
+            <NavCard title="Ôn câu sai" desc={`${mistakeItems.length} câu`} art={cuteKidQuiet} artAlt="Em bé tóc mây nhắm mắt nghỉ ngơi" onClick={() => go({ name: "dictation", page: "mistakes" })} />
+            <NavCard title="Tiến độ" desc={`Đã qua ${doneIds.size}/${fmtNum(DICTATION.length)}`} art={cuteBoyWave} artAlt="Cậu bé tóc mây xanh vẫy tay" onClick={() => go({ name: "dictation", page: "progress" })} />
+          </div>
+          <div>
+            <GhostBtn onClick={() => go({ name: "dictation", page: "settings" })}>
+              <Settings size={17} /> Cài đặt · {practiceMode === "full" ? "Chép cả câu" : practiceMode === "fill-medium" ? "Điền từ vừa" : "Điền từ khó"} · {speed}x · Lặp {voiceRepeatLabel(repeatCount)}
+            </GhostBtn>
+          </div>
+        </nav>
+      )}
+      {page === "hub" && (
+        <section aria-label="Nghe luyện theo chủ đề và cấp độ" className="grid gap-3">
+          <h2 className="flex items-center gap-2 text-lg font-bold"><HeartSticker /> Nghe luyện theo chủ đề &amp; cấp độ</h2>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {LISTENING_CATS.map((cat) => {
+              const catLessons = listeningLessons.filter((l) => l.cat === cat.id);
+              const parts = catLessons.reduce((sum, l) => sum + l.items.length, 0);
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => go({ name: "dictation", page: "topic", topicId: cat.id })}
+                  aria-label={`${cat.title}, ${catLessons.length} lessons, Levels ${listeningLevelsLabel(catLessons)}`}
+                  className="paper-card gingham-card btn-pop-soft cute-shadow flex items-center gap-3.5 border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--accent)]"
+                >
+                  <ListeningTopicArt cat={cat} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block font-bold leading-snug">{cat.title}</span>
+                    <span className="mt-1 block text-sm text-[var(--dim)]">Levels: {listeningLevelsLabel(catLessons)}</span>
+                    <span className="block text-sm text-[var(--dim)]">{fmtNum(catLessons.length)} lessons · {fmtNum(parts)} parts</span>
+                  </span>
+                  <ChevronRight size={20} className="shrink-0 text-[var(--dim)]" aria-hidden />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {page === "topic" && activeCat && (
+        <div className="grid gap-3">
+          <div className="paper-card notebook-card washi cute-shadow flex items-center gap-4 border-[1.5px] border-[var(--border)] bg-[var(--surface)] p-3.5 pt-6">
+            <ListeningTopicArt cat={activeCat} size="lg" />
+            <div className="min-w-0">
+              <p className="flex items-center gap-1.5 font-bold"><HeartSticker size={14} /> {activeCat.title}</p>
+              <p className="mt-0.5 text-sm text-[var(--dim)]">
+                Levels: {listeningLevelsLabel(listeningLessons.filter((l) => l.cat === activeCat.id))} · {listeningLessons.filter((l) => l.cat === activeCat.id).length} lessons
+              </p>
+              <p className="text-sm text-[var(--dim)]">Chọn Section rồi mở lesson để nghe chép từng part.</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative min-w-0 flex-1 basis-56">
+              <Search size={17} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--dim)]" aria-hidden />
+              <input
+                value={topicQuery}
+                onChange={(e) => setTopicQuery(e.target.value)}
+                placeholder="Search lessons..."
+                aria-label={`Tìm lesson trong ${activeCat.title}`}
+                className="min-h-11 w-full rounded-full border-2 border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-4 font-medium"
+              />
+            </label>
+            <label className="inline-flex min-h-11 items-center gap-2 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3.5 py-1.5 text-sm font-semibold">
+              <select
+                aria-label="Lọc lesson theo cấp độ"
+                value={topicLevel}
+                onChange={(e) => setTopicLevel(e.target.value)}
+                className="min-h-11 cursor-pointer rounded-full bg-[var(--accent-soft)] px-2 font-bold text-[var(--accent-strong)]"
+              >
+                <option value="All levels">All levels</option>
+                {LISTENING_LEVELS.map((lv) => (
+                  <option key={lv} value={lv}>{lv}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <p role="status" className="text-sm font-medium text-[var(--dim)]">
+            {topicLessons.length} lessons{topicLevel !== "All levels" ? ` · cấp ${topicLevel}` : ""}{topicQuery.trim() ? ` · khớp “${topicQuery.trim()}”` : ""}
+          </p>
+          {topicSections.length === 0 && (
+            <Card>
+              <p className="font-medium">Chưa có lesson khớp bộ lọc này. Thử xóa từ khóa hoặc chọn All levels.</p>
+            </Card>
+          )}
+          {topicSections.map((section, si) => {
+            const open = openSections.has(si);
+            return (
+              <section key={si} className="cute-shadow overflow-hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)]">
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  onClick={() =>
+                    setOpenSections((prev) => {
+                      const next = new Set(prev);
+                      if (next.has(si)) next.delete(si); else next.add(si);
+                      return next;
+                    })
+                  }
+                  className="flex min-h-14 w-full items-center gap-3 px-4 py-3 text-left font-bold"
+                >
+                  <span className="flex-1">Section {si + 1}</span>
+                  <span className="text-sm font-semibold text-[var(--dim)]">{section.length} lessons</span>
+                  <ChevronDown size={20} className={`shrink-0 text-[var(--dim)] transition-transform ${open ? "rotate-180" : ""}`} aria-hidden />
+                </button>
+                {open && (
+                  <div className="grid gap-2.5 border-t border-[var(--border)] p-3 sm:grid-cols-2 lg:grid-cols-3">
+                    {section.map((lesson, li) => {
+                      const num = si * 20 + li + 1;
+                      const done = lesson.items.filter((it) => doneIds.has(it.id)).length;
+                      return (
+                        <button
+                          key={lesson.id}
+                          type="button"
+                          onClick={() => go({ name: "dictation", page: "lesson", topicId: activeCat.id, lessonId: lesson.id })}
+                          aria-label={`Lesson ${num}: ${lesson.title}, ${lesson.items.length} parts, Vocab level ${lesson.level}`}
+                          className="btn-pop-soft flex min-h-16 items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3.5 py-3 text-left transition hover:border-[var(--accent)]"
+                        >
+                          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)] font-bold text-[var(--accent-strong)]">{num}</span>
+                          <span className="min-w-0 flex-1">
+                            <span className="line-clamp-2 block font-bold leading-snug">{lesson.title}</span>
+                            <span className="mt-0.5 block text-sm text-[var(--dim)]">
+                              {lesson.items.length} parts · Vocab level: {lesson.level}
+                              {done > 0 ? ` · đã qua ${done}/${lesson.items.length}` : ""}
+                            </span>
+                          </span>
+                          {done === lesson.items.length && lesson.items.length > 0 && (
+                            <CheckCircle2 size={20} className="shrink-0 text-[var(--green)]" aria-label="Đã hoàn thành" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+      {page === "lesson" && activeLesson && lessonPart && (
+        <div className="grid gap-3">
+          {(() => {
+            const lessonCat = LISTENING_CATS.find((c) => c.id === activeLesson.cat);
+            return lessonCat ? (
+              <div className="flex items-center gap-3 px-1 py-1">
+                <ListeningTopicArt cat={lessonCat} size="sm" />
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold leading-snug">{lessonCat.title}</p>
+                  <p className="mt-0.5 text-sm font-medium text-[var(--dim)]">
+                    Part {Math.min(partIndex, activeLesson.items.length - 1) + 1}/{activeLesson.items.length}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent-strong)]">
+                  Vocab {activeLesson.level}
+                </span>
+              </div>
+            ) : null;
+          })()}
+          <div className="inline-flex w-fit items-center gap-1 rounded-full bg-[var(--surface-alt)] p-1" role="tablist" aria-label="Chế độ bài nghe luyện">
+            <Chip active={lessonTab === "dictation"} onClick={() => setLessonTab("dictation")}>Dictation</Chip>
+            <Chip active={lessonTab === "transcript"} onClick={() => setLessonTab("transcript")}>Full transcript</Chip>
+          </div>
+          {lessonTab === "dictation" ? (
+            <Card>
+              <div className="mb-4 flex flex-wrap items-center gap-x-2 gap-y-2.5">
+                <GhostBtn
+                  disabled={partIndex <= 0}
+                  onClick={() => setPartIndex((i) => Math.max(0, i - 1))}
+                  ariaLabel="Part trước"
+                >
+                  <ChevronLeft size={17} /> Trước
+                </GhostBtn>
+                <span className="font-bold" aria-label={`Part ${Math.min(partIndex, activeLesson.items.length - 1) + 1} trên ${activeLesson.items.length}`}>
+                  {Math.min(partIndex, activeLesson.items.length - 1) + 1}/{activeLesson.items.length}
+                </span>
+                <GhostBtn
+                  disabled={partIndex >= activeLesson.items.length - 1}
+                  onClick={() => setPartIndex((i) => Math.min(activeLesson.items.length - 1, i + 1))}
+                  ariaLabel="Part tiếp theo"
+                >
+                  Tiếp <ChevronRight size={17} />
+                </GhostBtn>
+                <span className="ml-auto inline-flex items-center gap-0.5 rounded-full bg-[var(--surface-alt)] p-1" aria-label="Tốc độ phát">
+                  {[0.75, 0.9, 1, 1.15].map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      aria-pressed={speed === s}
+                      aria-label={`Tốc độ ${s}x`}
+                      onClick={() => setSpeed(s)}
+                      className={`min-h-11 rounded-full px-3 text-sm font-bold transition ${speed === s ? "bg-[var(--accent)] text-[var(--on-accent)]" : "text-[var(--dim)] hover:text-[var(--accent-strong)]"}`}
+                    >
+                      {s}x
+                    </button>
+                  ))}
+                </span>
+              </div>
+              <DictationItemPractice
+                key={lessonPart.id}
+                compact
+                {...itemProps}
+                item={lessonPart}
+                label={`Part ${Math.min(partIndex, activeLesson.items.length - 1) + 1}`}
+                marked={markedIds.has(lessonPart.id)}
+                onNext={
+                  partIndex < activeLesson.items.length - 1
+                    ? () => setPartIndex((i) => Math.min(activeLesson.items.length - 1, i + 1))
+                    : undefined
+                }
+              />
+            </Card>
+          ) : (
+            <Card>
+              <ol className="grid gap-3">
+                {activeLesson.items.map((it, i) => (
+                  <li key={it.id} className="border-b border-[var(--border)] pb-3 last:border-b-0 last:pb-0">
+                    <p className="leading-relaxed">
+                      <span className="mr-2 font-bold text-[var(--accent-strong)]">{i + 1}.</span>
+                      {it.speaker && <strong>{it.speaker}: </strong>}
+                      <TappableText text={it.text} />
+                    </p>
+                    <p className="mt-0.5 text-sm text-[var(--dim)]">{it.meaning}</p>
+                  </li>
+                ))}
+              </ol>
+            </Card>
+          )}
+          <details className="cute-shadow rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-4 py-2">
+            <summary className="flex min-h-11 items-center gap-2 font-bold text-[var(--accent-strong)]">
+              <Headphones size={18} aria-hidden /> Full Audio &amp; Plain Transcript
+              <ChevronDown size={17} className="ml-auto text-[var(--dim)]" aria-hidden />
+            </summary>
+            <div className="grid gap-3 pb-3 pt-1">
+              <div>
+                <GhostBtn onClick={playFullAudio} ariaLabel={fullAudioPlaying ? "Dừng nghe toàn bài" : "Nghe toàn bài nối tiếp các part"}>
+                  {fullAudioPlaying ? <Pause size={17} /> : <Play size={17} />}
+                  {fullAudioPlaying ? "Dừng Full Audio" : `Nghe Full Audio (${activeLesson.items.length} parts)`}
+                </GhostBtn>
+              </div>
+              <div className="leading-relaxed">
+                {activeLesson.items.map((it, i) => (
+                  <p key={it.id} className="mb-2">
+                    {it.speaker && <strong>{it.speaker}: </strong>}
+                    {it.text}
+                    <span className="block text-sm text-[var(--dim)]">{it.meaning}</span>
+                  </p>
+                ))}
+              </div>
+            </div>
+          </details>
+        </div>
+      )}
+      {page === "settings" && (
+        <Card>
         <div className="grid gap-3.5">
           <div className="flex flex-wrap items-center gap-1.5" aria-label="Chế độ chép dictation">
             <span className="mr-1 text-sm font-semibold text-[var(--dim)]">Chế độ</span>
@@ -6149,13 +7118,13 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
           </div>
           <div className="flex flex-wrap gap-1.5" aria-label="Tùy chọn dictation">
             <Chip active={showTranscript} onClick={() => setShowTranscript((v) => !v)}>
-              Hiện transcript {showTranscript ? "bật" : "tắt"}
+              Transcript {showTranscript ? "bật" : "tắt"}
             </Chip>
             <Chip active={autoNext} onClick={() => setAutoNext((v) => !v)}>
-              Tự chuyển câu khi đúng {autoNext ? "bật" : "tắt"}
+              Tự chuyển câu {autoNext ? "bật" : "tắt"}
             </Chip>
           </div>
-          {mode !== "mistakes" && (
+          {(
             <TopicLevelFilter
               topic={topic}
               level={level}
@@ -6177,60 +7146,72 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
             />
           )}
         </div>
-      </Collapsible>
-
-      {mode === "conversations" && (
+        </Card>
+      )}
+      {page === "conversations" && (
         <>
+          <label className="relative block">
+            <span className="sr-only">Tìm đoạn hội thoại</span>
+            <Search size={18} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+            <input value={convQuery} onChange={(e) => setConvQuery(e.target.value)} placeholder="Tìm đoạn hoặc chủ đề" className="min-h-11 w-full rounded-full border border-[var(--border)] bg-[var(--surface)] py-2.5 pl-10 pr-3" />
+          </label>
+          {recentConv && !convQuery && (
+            <NavCard title={`Học tiếp: ${recentConv.title}`} desc={`${recentConv.lines.filter((l) => doneIds.has(l.id)).length}/25 câu`} icon={<Play size={20} />} bg="var(--mint)" onClick={() => { setConvId(recentConv.id); setConvTab("practice"); rememberConv(recentConv.id); go({ name: "dictation", page: "conversation", convId: recentConv.id }); }} />
+          )}
+          <div className="flex flex-wrap gap-2" aria-label="Lọc conversation">
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-sm font-semibold">
+              <span className="shrink-0 text-[var(--dim)]">Chủ đề</span>
+              <select aria-label="Lọc conversation theo chủ đề" value={topic} onChange={(e) => { setTopic(e.target.value); setLineIndex(0); }} className="min-h-11 min-w-0 flex-1 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                <option value="Tất cả">Tất cả chủ đề</option>
+                {TOEIC_TOPICS.filter((t) => conversations.some((c) => c.topic === t)).map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <span className="shrink-0 text-[var(--dim)]">Cấp</span>
+              <select aria-label="Lọc conversation theo cấp độ" value={level} onChange={(e) => { setLevel(e.target.value); setLineIndex(0); }} className="min-h-11 rounded-full border-2 border-[var(--border)] bg-[var(--surface)] px-3 py-2">
+                <option value="Tất cả">Tất cả</option>
+                {CEFR_LEVELS.map((lv) => <option key={lv} value={lv}>{CEFR_LABEL[lv]}</option>)}
+              </select>
+            </label>
+          </div>
           {filteredConvs.length === 0 ? (
             <Card>
               <p className="font-semibold">Chưa có đoạn hội thoại nào khớp bộ lọc này.</p>
-              <p className="mt-1 text-sm text-[var(--dim)]">Chị chọn chủ đề hoặc cấp khác giúp em nhé.</p>
+              <p className="mt-1 text-sm text-[var(--dim)]">Chọn chủ đề hoặc cấp khác.</p>
             </Card>
           ) : (
-            <>
-              <Card>
-                <label className="block">
-                  <span className="mb-1.5 block text-sm font-semibold">
-                    Chọn conversation ({filteredConvs.length} đoạn, mỗi đoạn 25 câu)
-                  </span>
-                  <select
-                    aria-label="Chọn đoạn hội thoại dictation"
-                    value={activeConv?.id ?? ""}
-                    onChange={(e) => {
-                      setConvId(e.target.value);
-                      setLineIndex(0);
-                    }}
-                    className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
-                  >
-                    {filteredConvs.map((c) => {
-                      const done = c.lines.filter((l) => doneIds.has(l.id)).length;
-                      return (
-                        <option key={c.id} value={c.id}>
-                          {c.title} · {c.topic} · {c.level} · {done}/25 câu
-                        </option>
-                      );
-                    })}
-                  </select>
-                </label>
-                <div className="mt-3">
-                  <Collapsible title={`Danh sách ${filteredConvs.length} conversation`} sub="Mỗi thẻ 25 câu, bấm để mở đoạn">
                     <div className="grid gap-2 sm:grid-cols-2" aria-label="Danh sách đoạn hội thoại">
-                      {filteredConvs.map((c) => {
+                      {[...filteredConvs]
+                        .sort((a, b) => a.topic.localeCompare(b.topic, "vi") || Number(pinnedConvIds.has(b.id)) - Number(pinnedConvIds.has(a.id)) || a.level.localeCompare(b.level) || a.title.localeCompare(b.title, "vi"))
+                        .flatMap((c, ci, arr) => [
+                          ...(ci === 0 || arr[ci - 1]?.topic !== c.topic
+                            ? [<h3 key={`h-${c.topic}`} className="mt-2 font-bold text-[var(--accent-strong)] sm:col-span-2">{c.topic}</h3>]
+                            : []),
+                          c,
+                        ])
+                        .map((c) => {
+                        if (!("lines" in c)) return c;
                         const done = c.lines.filter((l) => doneIds.has(l.id)).length;
                         return (
-                          <button
+                          <div
                             key={c.id}
+                            className={`relative rounded-[var(--radius)] border p-3.5 transition ${
+                              activeConv?.id === c.id
+                                ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
+                            }`}
+                          >
+                          <button
                             type="button"
                             aria-current={activeConv?.id === c.id ? "true" : undefined}
                             onClick={() => {
                               setConvId(c.id);
                               setLineIndex(0);
+                              setConvTab("practice");
+                              rememberConv(c.id);
+                              go({ name: "dictation", page: "conversation", convId: c.id });
                             }}
-                            className={`rounded-[var(--radius)] border p-3.5 text-left transition ${
-                              activeConv?.id === c.id
-                                ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
-                            }`}
+                            className="block w-full pr-12 text-left"
                           >
                             <span className="flex items-center justify-between gap-2">
                               <strong>{c.title}</strong>
@@ -6239,27 +7220,60 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
                               </span>
                             </span>
                             <span className="mt-1.5 block">
-                              <TopicLevelTags topic={c.topic} level={c.level} />
+                              <TopicLevelTags topic="" level={c.level} />
                             </span>
                             <span className="mt-2 block">
                               <ProgressBar value={(done / c.lines.length) * 100} tone="green" />
                             </span>
                           </button>
+                          <button
+                            type="button"
+                            aria-label={pinnedConvIds.has(c.id) ? `Bỏ ghim đoạn ${c.title}` : `Ghim đoạn ${c.title}`}
+                            aria-pressed={pinnedConvIds.has(c.id)}
+                            onClick={() => togglePinConv(c.id)}
+                            className={`absolute right-2.5 top-2.5 flex h-11 w-11 items-center justify-center rounded-full border-2 ${pinnedConvIds.has(c.id) ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
+                          >
+                            <Pin size={17} />
+                          </button>
+                          </div>
                         );
                       })}
                     </div>
-                  </Collapsible>
-                </div>
-              </Card>
+          )}
+        </>
+      )}
+      {page === "conversation" && (
+        <>
               {activeConv && activeLine && (
                 <Card>
-                  <h2 className="text-lg font-bold">
-                    {activeConv.title} · {activeConv.lines.length} câu hội thoại
-                  </h2>
-                  <p className="mb-3 mt-1 text-sm leading-relaxed text-[var(--dim)]">
-                    Nghe từng câu của hai người nói rồi gõ lại. Đúng xanh, sai gạch đỏ kèm ô trống,
-                    thiếu hiện ô trống để điền tiếp, thừa được đánh dấu.
-                  </p>
+                  <div className="mb-4 flex gap-2" role="tablist" aria-label="Luyện nghe hoặc transcript">
+                    <Chip active={convTab === "practice"} onClick={() => setConvTab("practice")}>Luyện nghe</Chip>
+                    <Chip active={convTab === "transcript"} onClick={() => setConvTab("transcript")}>Transcript</Chip>
+                    <button
+                      type="button"
+                      aria-label={pinnedConvIds.has(activeConv.id) ? `Bỏ ghim đoạn ${activeConv.title}` : `Ghim đoạn ${activeConv.title}`}
+                      aria-pressed={pinnedConvIds.has(activeConv.id)}
+                      onClick={() => togglePinConv(activeConv.id)}
+                      className={`ml-auto flex h-11 w-11 items-center justify-center rounded-full border-2 ${pinnedConvIds.has(activeConv.id) ? "border-[var(--amber)] bg-[var(--amber-soft)] text-[var(--amber)]" : "border-[var(--border)] bg-[var(--surface)] text-[var(--dim)]"}`}
+                    >
+                      <Pin size={17} />
+                    </button>
+                  </div>
+                  {convTab === "transcript" ? (
+                    showTranscript || activeConv.lines.every((l) => checkedLines.has(l.id) || doneIds.has(l.id)) ? (
+                      <div>
+                        {activeConv.lines.map((line) => (
+                          <p key={line.id} className="mt-2 leading-relaxed">
+                            <strong className="text-[var(--accent-strong)]">{line.lineIndex}. {line.speaker}:</strong>{" "}
+                            <TappableText text={line.text} />
+                            <span className="block text-sm text-[var(--dim)]">{line.meaning}</span>
+                          </p>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-sm text-[var(--dim)]">Làm xong 25 câu hoặc bật “Hiện transcript” trong Cài đặt Dictation để xem trọn đoạn.</p>
+                    )
+                  ) : (<>
                   <div className="mb-4 flex flex-wrap items-center gap-2">
                     <label className="flex items-center gap-2 text-sm font-medium">
                       <span className="text-[var(--dim)]">Câu</span>
@@ -6271,7 +7285,7 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
                       >
                         {activeConv.lines.map((l, i) => (
                           <option key={l.id} value={i}>
-                            Câu {i + 1}/25 · {l.speaker}
+                            Câu {i + 1}/25
                             {doneIds.has(l.id) ? " · đã qua" : checkedLines.has(l.id) ? " · đã làm" : ""}
                           </option>
                         ))}
@@ -6289,7 +7303,7 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
                     <DictationItemPractice
                       key={`${activeLine.id}-${practiceMode}`}
                       item={activeLine}
-                      label={`Câu ${activeLine.lineIndex}/25 · ${activeLine.speaker}`}
+                      label={`Câu ${activeLine.lineIndex}/25`}
                       marked={markedIds.has(activeLine.id)}
                       onNext={
                         lineIndex < activeConv.lines.length - 1
@@ -6310,16 +7324,14 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
                       Câu tiếp <ChevronRight size={16} />
                     </GhostBtn>
                   </div>
-                  <div className="mt-5">
-                    <Collapsible
-                      title="Transcript trọn đoạn hội thoại"
-                      sub={
-                        showTranscript ||
-                        activeConv.lines.every((l) => checkedLines.has(l.id) || doneIds.has(l.id))
-                          ? "25 câu kèm nghĩa tiếng Việt"
-                          : "Hiện khi bật Hiện transcript hoặc làm xong cả đoạn"
-                      }
-                    >
+                  </>)}
+                </Card>
+              )}
+        </>
+      )}
+      {page === "transcript" && activeConv && (
+        <Card>
+          <h2 className="text-lg font-bold">Transcript · {activeConv.title}</h2>
                       {showTranscript ||
                       activeConv.lines.every((l) => checkedLines.has(l.id) || doneIds.has(l.id)) ? (
                         activeConv.lines.map((line) => (
@@ -6327,39 +7339,33 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
                             <strong className="text-[var(--accent-strong)]">
                               {line.lineIndex}. {line.speaker}:
                             </strong>{" "}
-                            {line.text}
+                            <TappableText text={line.text} />
                             <span className="block text-sm text-[var(--dim)]">{line.meaning}</span>
                           </p>
                         ))
                       ) : (
                         <p className="text-sm text-[var(--dim)]">
-                          Chị làm xong 25 câu hoặc bật “Hiện transcript” trong Cài đặt Dictation để xem trọn đoạn.
+                          Làm xong 25 câu hoặc bật “Hiện transcript” trong Cài đặt Dictation để xem trọn đoạn.
                         </p>
                       )}
-                    </Collapsible>
-                  </div>
-                </Card>
-              )}
-            </>
-          )}
-        </>
-      )}
 
+        </Card>
+      )}
+      {(page === "singles" || page === "mistakes") && (
+        <>
       {mode !== "conversations" && (
         <Card>
           {pool.length === 0 ? (
             mode === "mistakes" ? (
-              <>
-                <p className="font-semibold">Chưa có câu dictation nào đang sai cần ôn.</p>
-                <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-                  Câu làm dưới 80% hoặc câu đánh dấu ôn lại sẽ tự gom vào đây. Chị chuyển sang Hội thoại
-                  hoặc Câu đơn để luyện tiếp nhé.
-                </p>
-              </>
+              <CuteEmpty
+                celebrate
+                title="Chưa có câu dictation nào đang sai cần ôn"
+                desc="Câu làm dưới 80% hoặc câu đánh dấu ôn lại sẽ tự gom vào đây. Chuyển sang Hội thoại hoặc Câu đơn để luyện tiếp."
+              />
             ) : (
               <>
                 <p className="font-semibold">Chưa có câu nào khớp bộ lọc này.</p>
-                <p className="mt-1 text-sm text-[var(--dim)]">Chị chọn chủ đề hoặc cấp khác giúp em nhé.</p>
+                <p className="mt-1 text-sm text-[var(--dim)]">Chọn chủ đề hoặc cấp khác.</p>
               </>
             )
           ) : (
@@ -6415,7 +7421,10 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
         </Card>
       )}
 
-      <Collapsible title="Tiến độ Dictation theo chủ đề" sub="Số câu đã qua theo chủ đề và cấp độ">
+        </>
+      )}
+      {page === "progress" && (
+        <Card>
         <div className="grid gap-3 sm:grid-cols-2">
           {topicProgress.map((row) => (
             <div key={row.topic}>
@@ -6443,44 +7452,42 @@ function DictationView({ state, onLesson, onAttempt, onMistake, showToast }: Vie
             );
           })}
         </div>
-      </Collapsible>
+        </Card>
+      )}
     </div>
   );
 }
 
-function SkillsView(props: ViewProps & { tab: SkillTab }) {
+function SkillsView(props: ViewProps & { tab?: SkillTab; sub?: string; taskId?: string }) {
   const { go, tab } = props;
-  const tabs: { id: SkillTab; label: string; icon: ReactNode }[] = [
-    { id: "listening", label: "Listening", icon: <Ear size={17} /> },
-    { id: "reading", label: "Reading", icon: <BookOpen size={17} /> },
-    { id: "speaking", label: "Speaking", icon: <Mic size={17} /> },
-    { id: "writing", label: "Writing", icon: <PenLine size={17} /> },
+  const tabs: { id: SkillTab; label: string; desc: string; icon: ReactNode; bg: string }[] = [
+    { id: "listening", label: "Listening", desc: "Nghe điền khuyết và nghe hiểu bám dạng TOEIC", icon: <Ear size={20} />, bg: "var(--sky)" },
+    { id: "reading", label: "Reading", desc: "Đọc hiểu và điền từ vào đoạn văn", icon: <BookOpen size={20} />, bg: "var(--mint)" },
+    { id: "speaking", label: "Speaking", desc: "Đọc to, mô tả tranh, trả lời câu hỏi", icon: <Mic size={20} />, bg: "var(--lilac)" },
+    { id: "writing", label: "Writing", desc: "Viết câu, email, đề xuất, chấm tự động", icon: <PenLine size={20} />, bg: "var(--butter)" },
   ];
+  const active = tabs.find((t) => t.id === tab);
   return (
     <div className="grid gap-5">
       <PageHead
+        art={cuteThumbGraduation}
+        artAlt="Cô bé tóc mây hồng đội mũ tốt nghiệp"
         crumb="Luyện 4 kỹ năng"
-        title="Bài tập 4 kỹ năng"
-        sub="Listening · Reading bám dạng TOEIC; Speaking · Writing có mẫu câu & chấm tự động."
+        title={active ? active.label : "Bài tập 4 kỹ năng"}
+        sub={undefined}
       />
-      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn kỹ năng">
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Bốn kỹ năng">
         {tabs.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            onClick={() => go({ name: "skills", tab: t.id })}
-            className={`inline-flex min-h-11 items-center gap-2 rounded-full border px-4 py-2 font-medium transition ${
-              tab === t.id
-                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
-            }`}
-          >
-            {t.icon} {t.label}
-          </button>
+          <Chip key={t.id} active={tab === t.id} onClick={() => go({ name: "skills", tab: t.id })}>{t.label}</Chip>
         ))}
       </div>
+      {!tab && (
+        <nav className="grid gap-2.5 sm:grid-cols-2" aria-label="Chọn kỹ năng">
+          {tabs.map((t) => (
+            <NavCard key={t.id} title={t.label} desc={t.desc} icon={t.icon} bg={t.bg} onClick={() => go({ name: "skills", tab: t.id })} />
+          ))}
+        </nav>
+      )}
       {tab === "listening" && <ListeningSkill {...props} />}
       {tab === "reading" && <ReadingSkill {...props} />}
       {tab === "speaking" && <SpeakingSkill {...props} />}
@@ -6489,7 +7496,7 @@ function SkillsView(props: ViewProps & { tab: SkillTab }) {
   );
 }
 
-function ListeningSkill({ go, onAttempt, onMistake }: ViewProps) {
+function ListeningSkill({ go, state, onAttempt, onMistake, sub }: ViewProps & { sub?: string }) {
   const [clozeAnswers, setClozeAnswers] = useState<(number | null)[]>(LISTENING_CLOZE.map(() => null));
   const [clozeChecked, setClozeChecked] = useState(false);
   const [meanAnswers, setMeanAnswers] = useState<(number | null)[]>(LISTENING_MEANING.map(() => null));
@@ -6497,9 +7504,16 @@ function ListeningSkill({ go, onAttempt, onMistake }: ViewProps) {
 
   return (
     <div className="grid gap-5">
+      {!sub && (
+        <nav className="grid gap-2.5" aria-label="Dạng bài Listening">
+          <NavCard title="Dạng 1: Nghe và điền từ còn thiếu" desc={`${LISTENING_CLOZE.length} câu nghe điền khuyết`} icon={<Ear size={20} />} bg="var(--sky)" onClick={() => go({ name: "skills", tab: "listening", sub: "cloze" })} />
+          <NavCard title="Dạng 2: Nghe và chọn nghĩa đúng" desc={`${LISTENING_MEANING.length} câu nghe hiểu`} icon={<Headphones size={20} />} bg="var(--mint)" onClick={() => go({ name: "skills", tab: "listening", sub: "meaning" })} />
+        </nav>
+      )}
+      {sub === "cloze" && (
       <Card>
         <h2 className="mb-1 text-lg font-bold">Dạng 1: Nghe và điền từ còn thiếu</h2>
-        <p className="mb-4 text-sm text-[var(--dim)]">Nghe câu, chọn từ đúng vào chỗ trống. Các đáp án sai là từ nghe gần giống.</p>
+        
         <div className="grid gap-4">
           {LISTENING_CLOZE.map((item, i) => (
             <div key={item.id}>
@@ -6509,6 +7523,8 @@ function ListeningSkill({ go, onAttempt, onMistake }: ViewProps) {
                 index={i}
                 selected={clozeAnswers[i] ?? null}
                 checked={clozeChecked}
+                mistakeSource="Listening điền từ"
+                existingMistake={state.mistakes.some((m) => m.question === item.sentence)}
                 onSelect={(v) => setClozeAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
               />
             </div>
@@ -6543,10 +7559,11 @@ function ListeningSkill({ go, onAttempt, onMistake }: ViewProps) {
           )}
         </div>
       </Card>
-
+      )}
+      {sub === "meaning" && (
       <Card>
         <h2 className="mb-1 text-lg font-bold">Dạng 2: Nghe và chọn nghĩa đúng</h2>
-        <p className="mb-4 text-sm text-[var(--dim)]">Nghe câu tiếng Anh, chọn câu tiếng Việt đúng nghĩa nhất.</p>
+        
         <div className="grid gap-4">
           {LISTENING_MEANING.map((item, i) => (
             <div key={item.id}>
@@ -6556,6 +7573,7 @@ function ListeningSkill({ go, onAttempt, onMistake }: ViewProps) {
                 index={i}
                 selected={meanAnswers[i] ?? null}
                 checked={meanChecked}
+                mistakeSource="Listening chọn nghĩa"
                 onSelect={(v) => setMeanAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
               />
             </div>
@@ -6586,21 +7604,23 @@ function ListeningSkill({ go, onAttempt, onMistake }: ViewProps) {
           </GhostBtn>
         </div>
       </Card>
+      )}
     </div>
   );
 }
 
-function ReadingSkill({ go, onAttempt, onMistake }: ViewProps) {
+function ReadingSkill({ state, onAttempt, onMistake }: ViewProps) {
   const [answers, setAnswers] = useState<(number | null)[]>(READING_EXTRA.questions.map(() => null));
   const [checked, setChecked] = useState(false);
   return (
     <div className="grid gap-5">
       <Card>
         <h2 className="mb-1 text-lg font-bold">Đọc email và trả lời câu hỏi</h2>
-        <p className="mb-4 text-sm text-[var(--dim)]">Dạng đọc hiểu thư/email thường gặp ở Part 7, kèm một câu từ đồng nghĩa.</p>
-        <div className="mb-4 whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-[1.75]">
-          {READING_EXTRA.passage}
+        
+        <div className="mb-2 whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-[1.75]">
+          <TappableText text={READING_EXTRA.passage} />
         </div>
+        
         <div className="grid gap-3">
           {READING_EXTRA.questions.map((q, i) => (
             <McqBlock
@@ -6609,6 +7629,8 @@ function ReadingSkill({ go, onAttempt, onMistake }: ViewProps) {
               index={i}
               selected={answers[i] ?? null}
               checked={checked}
+              mistakeSource="Reading đọc email"
+              existingMistake={state.mistakes.some((m) => m.source === "Reading đọc email" && m.question === q.q)}
               onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
             />
           ))}
@@ -6642,16 +7664,11 @@ function ReadingSkill({ go, onAttempt, onMistake }: ViewProps) {
           )}
         </div>
       </Card>
-      <div className="flex flex-wrap gap-2">
-        <GhostBtn onClick={() => go({ name: "part", id: "part5" })}>Part 5: điền từ vào câu</GhostBtn>
-        <GhostBtn onClick={() => go({ name: "part", id: "part6" })}>Part 6: điền từ vào đoạn</GhostBtn>
-        <GhostBtn onClick={() => go({ name: "part", id: "part7" })}>Part 7: đọc hiểu</GhostBtn>
-      </div>
     </div>
   );
 }
 
-function SpeakingSkill({ onAttempt, showToast }: ViewProps) {
+function SpeakingSkill({ go, onAttempt, showToast, sub, taskId: taskIdParam }: ViewProps & { sub?: string; taskId?: string }) {
   const [spTopic, setSpTopic] = useState("Tất cả");
   const [spLevel, setSpLevel] = useState("Tất cả");
   const spTasks = SPEAKING_TASKS.filter(
@@ -6659,8 +7676,7 @@ function SpeakingSkill({ onAttempt, showToast }: ViewProps) {
       (spTopic === "Tất cả" || classifyTopic(`${t.prompt} ${t.sample}`) === spTopic) &&
       (spLevel === "Tất cả" || taskLevel(t.level) === spLevel),
   );
-  const [taskId, setTaskId] = useState(SPEAKING_TASKS[0]!.id);
-  const task = SPEAKING_TASKS.find((t) => t.id === taskId) ?? SPEAKING_TASKS[0]!;
+  const task = SPEAKING_TASKS.find((t) => t.id === taskIdParam) ?? SPEAKING_TASKS[0]!;
   const [secondsLeft, setSecondsLeft] = useState(task.seconds);
   const [running, setRunning] = useState(false);
   const [showSample, setShowSample] = useState(false);
@@ -6689,13 +7705,12 @@ function SpeakingSkill({ onAttempt, showToast }: ViewProps) {
 
   return (
     <div className="grid gap-5">
-      <p className="rounded-[var(--radius)] bg-[var(--accent-soft)] px-4 py-3 leading-relaxed text-[var(--accent-strong)]">
-        <strong>TOEIC Speaking thật: 11 câu, khoảng 20 phút</strong> — đọc to 2 câu, mô tả tranh 1 câu,
-        trả lời câu hỏi 3 câu, trả lời dựa trên thông tin 3 câu, đề xuất giải pháp 1 câu, nêu quan điểm 1 câu.
-        Các bài dưới đây luyện đủ từng dạng theo đúng thứ tự đó, kèm bài nền tảng.
-      </p>
-      <Card>
-        <h2 className="mb-2.5 font-bold">Lọc bài nói theo chủ đề & cấp độ</h2>
+      {(!sub || sub === "tasks") && (<>
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="text-sm font-semibold text-[var(--dim)]">{SPEAKING_TASKS.length} bài · 11 dạng câu TOEIC Speaking</p>
+        <span className="ml-auto"><GhostBtn onClick={() => go({ name: "speakingPractice" })}><Mic size={16} /> Luyện nói & chữa âm</GhostBtn></span>
+      </div>
+      <FilterDetails label={spTopic !== "Tất cả" || spLevel !== "Tất cả" ? `Lọc · ${spTopic} · ${spLevel}` : "Lọc"}>
         <TopicLevelFilter
           topic={spTopic}
           level={spLevel}
@@ -6705,15 +7720,14 @@ function SpeakingSkill({ onAttempt, showToast }: ViewProps) {
           levelCounts={countBy(SPEAKING_TASKS, (t) => taskLevel(t.level))}
           totalLabel={`${SPEAKING_TASKS.length} bài nói`}
         />
-        <p className="mt-2 text-sm text-[var(--dim)]">Đang hiện {spTasks.length}/{SPEAKING_TASKS.length} bài nói.</p>
-      </Card>
-      <div className="flex flex-wrap gap-2" aria-label="Chọn bài nói">
+      </FilterDetails>
+      <div className="grid gap-2.5" aria-label="Danh sách bài nói">
         {spTasks.map((t) => (
-          <Chip key={t.id} active={taskId === t.id} onClick={() => setTaskId(t.id)}>
-            {t.kind} · {t.level}
-          </Chip>
+          <NavCard key={t.id} title={`${t.kind} · ${t.level}`} desc={t.prompt} meta={`${t.seconds} giây`} icon={<Mic size={20} />} onClick={() => go({ name: "skills", tab: "speaking", sub: "task", taskId: t.id })} />
         ))}
       </div>
+      </>)}
+      {sub === "task" && (
       <Card>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-[var(--accent-strong)]">{task.kind} · Mức {task.level}</p>
@@ -6751,7 +7765,7 @@ function SpeakingSkill({ onAttempt, showToast }: ViewProps) {
             {showSample ? "Ẩn bài mẫu" : "Xem bài mẫu"}
           </GhostBtn>
         </div>
-        {secondsLeft === 0 && <p role="status" className="mt-2 font-semibold text-[var(--red)]">Hết giờ. Chị tự chấm mức độ nói được bên dưới nhé.</p>}
+        {secondsLeft === 0 && <p role="status" className="mt-2 font-semibold text-[var(--red)]">Hết giờ. tự chấm mức độ nói được bên dưới.</p>}
         {showSample && (
           <p className="mt-4 rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-relaxed">
             <strong>Bài mẫu:</strong> {task.sample}
@@ -6786,11 +7800,12 @@ function SpeakingSkill({ onAttempt, showToast }: ViewProps) {
           ))}
         </div>
       </Card>
+      )}
     </div>
   );
 }
 
-function WritingSkill({ onAttempt, showToast }: ViewProps) {
+function WritingSkill({ go, onAttempt, showToast, sub, taskId: taskIdParam }: ViewProps & { sub?: string; taskId?: string }) {
   const [wrTopic, setWrTopic] = useState("Tất cả");
   const [wrLevel, setWrLevel] = useState("Tất cả");
   const wrTasks = WRITING_TASKS.filter(
@@ -6798,8 +7813,7 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
       (wrTopic === "Tất cả" || classifyTopic(t.prompt) === wrTopic) &&
       (wrLevel === "Tất cả" || taskLevel(t.level) === wrLevel),
   );
-  const [taskId, setTaskId] = useState(WRITING_TASKS[0]!.id);
-  const task = WRITING_TASKS.find((t) => t.id === taskId) ?? WRITING_TASKS[0]!;
+  const task = WRITING_TASKS.find((t) => t.id === taskIdParam) ?? WRITING_TASKS[0]!;
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<{ score: number; feedback: string; corrected: string } | null>(null);
@@ -6811,12 +7825,20 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
       setResult(r);
       onAttempt("writing", `Writing: ${task.kind}`, Math.round(r.score), 10);
     },
-    onError: () => showToast("Chưa chấm được bài viết, chị thử lại giúp em"),
+    onError: () => showToast("Chưa chấm được bài viết, thử lại nhé"),
   });
 
   return (
     <div className="grid gap-5">
-      <Collapsible title="Lọc bài viết theo chủ đề & cấp độ" sub={`Đang hiện ${wrTasks.length}/${WRITING_TASKS.length} bài viết`}>
+      {!sub && (
+        <nav className="grid gap-2.5" aria-label="Mục Writing">
+          <NavCard title="Viết theo bài" desc={`${WRITING_TASKS.length} bài: viết câu theo tranh, trả lời email, đề xuất`} art={cuteThumbMail} artAlt="Em bé tóc mây cam cầm phong thư" onClick={() => go({ name: "skills", tab: "writing", sub: "tasks" })} />
+          <NavCard title="Đề Writing đầy đủ" desc="8 câu trong 60 phút như phòng thi" icon={<Timer size={20} />} bg="var(--sky)" onClick={() => go({ name: "skills", tab: "writing", sub: "exam" })} />
+          <NavCard title="Huấn luyện viết từng bước" desc="Viết có gợi ý từng bước rồi chấm" icon={<Lightbulb size={20} />} bg="var(--mint)" onClick={() => go({ name: "skills", tab: "writing", sub: "coach" })} />
+        </nav>
+      )}
+      {sub === "tasks" && (<>
+      <FilterDetails label={wrTopic !== "Tất cả" || wrLevel !== "Tất cả" ? `Lọc · ${wrTopic} · ${wrLevel}` : "Lọc"}>
         <TopicLevelFilter
           topic={wrTopic}
           level={wrLevel}
@@ -6826,23 +7848,14 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
           levelCounts={countBy(WRITING_TASKS, (t) => taskLevel(t.level))}
           totalLabel={`${WRITING_TASKS.length} bài viết`}
         />
-      </Collapsible>
-      <div className="flex flex-wrap gap-2" aria-label="Chọn bài viết">
+      </FilterDetails>
+      <div className="grid gap-2.5" aria-label="Danh sách bài viết">
         {wrTasks.map((t) => (
-          <Chip
-            key={t.id}
-            active={taskId === t.id}
-            onClick={() => {
-              setTaskId(t.id);
-              setText("");
-              setResult(null);
-              setError("");
-            }}
-          >
-            {t.kind} · {t.level}
-          </Chip>
+          <NavCard key={t.id} title={`${t.kind} · ${t.level}`} desc={t.prompt} meta={`≥ ${t.minWords} từ`} icon={<PenLine size={20} />} onClick={() => go({ name: "skills", tab: "writing", sub: "task", taskId: t.id })} />
         ))}
       </div>
+      </>)}
+      {sub === "task" && (
       <Card>
         <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm font-semibold text-[var(--accent-strong)]">{task.kind} · Mức {task.level}</p>
@@ -6857,7 +7870,7 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
         </div>
         <label className="mt-4 block">
           <span className="mb-1.5 block text-sm font-semibold">
-            Bài viết của chị <span className="font-normal text-[var(--dim)]">({words} từ, gợi ý tối thiểu {task.minWords} từ)</span>
+            Bài viết của bạn <span className="font-normal text-[var(--dim)]">({words} từ, gợi ý tối thiểu {task.minWords} từ)</span>
           </span>
           <textarea
             {...FIELDS.gradeWriting.student}
@@ -6877,7 +7890,7 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
             disabled={gradeMut.isPending}
             onClick={() => {
               if (words < 5) {
-                setError("Chị viết ít nhất vài câu rồi bấm Chấm bài nhé.");
+                setError("Viết ít nhất vài câu rồi bấm Chấm bài.");
                 return;
               }
               gradeMut.mutate();
@@ -6895,8 +7908,9 @@ function WritingSkill({ onAttempt, showToast }: ViewProps) {
           </div>
         )}
       </Card>
-      <WritingExam onAttempt={onAttempt} showToast={showToast} />
-      <WritingCoach onAttempt={onAttempt} showToast={showToast} />
+      )}
+      {sub === "exam" && <WritingExam onAttempt={onAttempt} showToast={showToast} />}
+      {sub === "coach" && <WritingCoach onAttempt={onAttempt} showToast={showToast} />}
     </div>
   );
 }
@@ -6926,7 +7940,7 @@ function WritingExam({ onAttempt, showToast }: Pick<ViewProps, "onAttempt" | "sh
       setResult(r);
       onAttempt("writing", "TOEIC Writing full test 8 câu/60 phút", Math.round(r.score), 10);
     },
-    onError: () => showToast("Chưa chấm được đề Writing, chị thử lại giúp em"),
+    onError: () => showToast("Chưa chấm được đề Writing, thử lại nhé"),
   });
 
   const totalWords = texts.reduce((n, t) => n + (t.trim() ? t.trim().split(/\s+/).length : 0), 0);
@@ -6987,7 +8001,7 @@ function WritingExam({ onAttempt, showToast }: Pick<ViewProps, "onAttempt" | "sh
               disabled={gradeMut.isPending}
               onClick={() => {
                 if (totalWords < 80) {
-                  setError("Chị viết thêm cho đủ các câu rồi bấm Nộp và chấm cả đề nhé.");
+                  setError("Viết thêm cho đủ các câu rồi bấm Nộp và chấm cả đề.");
                   return;
                 }
                 setError("");
@@ -7041,7 +8055,7 @@ function WritingCoach({
       setFinalResult(r);
       onAttempt("writing", `Writing Coach final test: ${task.title}`, Math.round(r.score), 10);
     },
-    onError: () => showToast("Chưa chấm được final test, chị thử lại giúp em"),
+    onError: () => showToast("Chưa chấm được final test, thử lại nhé"),
   });
 
   return (
@@ -7151,7 +8165,7 @@ function WritingCoach({
         <h3 className="mb-1.5 text-lg font-bold">Final test: {task.title}</h3>
         <p className="leading-relaxed">{task.finalTest}</p>
         <label className="mt-4 block">
-          <span className="mb-1.5 block text-sm font-semibold">Bài làm final test của chị</span>
+          <span className="mb-1.5 block text-sm font-semibold">Bài làm final test của bạn</span>
           <textarea
             {...FIELDS.gradeWriting.student}
             value={finalText}
@@ -7170,7 +8184,7 @@ function WritingCoach({
             disabled={gradeMut.isPending}
             onClick={() => {
               if (finalText.trim().split(/\s+/).filter(Boolean).length < 5) {
-                setFinalError("Chị viết bài final test trước rồi bấm Chấm nhé.");
+                setFinalError("Viết bài final test trước rồi bấm Chấm.");
                 return;
               }
               gradeMut.mutate();
@@ -7198,7 +8212,7 @@ const LECTURE_QUIZ: Record<string, Mcq[]> = {
     { q: "The marketing team ___ a report every Friday.", options: ["submit", "submits", "submitting", "is submit"], answer: 1, explain: "Chủ ngữ số ít (team) + every Friday: động từ thêm -s, submits." },
     { q: "___ she usually work on Saturdays?", options: ["Do", "Is", "Does", "Are"], answer: 2, explain: "Câu hỏi hiện tại đơn với she dùng Does + V gốc." },
     { q: "He ___ not answer emails on Sundays.", options: ["do", "does", "is", "are"], answer: 1, explain: "Phủ định với he: does not + V gốc, không thêm -s vào answer." },
-    { q: "The store ___ at nine every morning.", options: ["open", "opens", "opening", "are open"], answer: 1, explain: "Lịch trình cố định, chủ ngữ số ít: opens." },
+    { q: "The store ___ at nine every morning.", options: ["open", "opens", "opening", "opened"], answer: 1, explain: "Lịch trình cố định, chủ ngữ số ít: opens." },
   ],
   "lecture-simple-vs-continuous": [
     { q: "Please be quiet. The manager ___ a call right now.", options: ["takes", "is taking", "take", "taken"], answer: 1, explain: "right now: hiện tại tiếp diễn is taking." },
@@ -7220,31 +8234,6 @@ const LECTURE_QUIZ: Record<string, Mcq[]> = {
   ],
 };
 
-
-function LectureSegmentCheck(props: { lectureId: string; segment: number; segmentTitle: string }) {
-  const quiz = LECTURE_QUIZ[props.lectureId] ?? [];
-  const mcq = quiz.length ? quiz[props.segment % quiz.length] : undefined;
-  const [selected, setSelected] = useState<number | null>(null);
-  const [checked, setChecked] = useState(false);
-  useEffect(() => { setSelected(null); setChecked(false); }, [props.lectureId, props.segment]);
-  if (!mcq) return null;
-  return (
-    <Card>
-      <h3 className="mb-1 font-bold">Luyện ngay sau đoạn {props.segment + 1}: {props.segmentTitle}</h3>
-      <p className="mb-3 text-sm text-[var(--dim)]">Một câu sát đề để kiểm tra đoạn vừa học, có loa nghe câu điền khuyết.</p>
-      <McqBlock mcq={mcq} index={props.segment} selected={selected} checked={checked} speakable showTags onSelect={setSelected} />
-      <div className="mt-3 flex flex-wrap gap-2">
-        {!checked ? (
-          <PrimaryBtn disabled={selected === null} onClick={() => setChecked(true)}>Kiểm tra đoạn này</PrimaryBtn>
-        ) : (
-          <GhostBtn onClick={() => { setSelected(null); setChecked(false); }}>
-            <RotateCcw size={16} /> Làm lại câu đoạn này
-          </GhostBtn>
-        )}
-      </div>
-    </Card>
-  );
-}
 
 function LectureQuiz(props: ViewProps & { lectureId: string; title: string }) {
   const quiz = LECTURE_QUIZ[props.lectureId] ?? [];
@@ -7269,6 +8258,8 @@ function LectureQuiz(props: ViewProps & { lectureId: string; title: string }) {
             checked={checked}
             speakable
             showTags
+            mistakeSource={`Bài giảng: ${props.title}`}
+            existingMistake={props.state.mistakes.some((m) => m.question === q.q)}
             onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
           />
         ))}
@@ -7303,7 +8294,7 @@ function LectureQuiz(props: ViewProps & { lectureId: string; title: string }) {
               Đúng {score}/{quiz.length} câu ({Math.round((score / quiz.length) * 100)}%).
               {score / quiz.length >= 0.75
                 ? " Đạt, bài giảng đã hoàn thành."
-                : " Chưa đạt 75%, chị xem lại đoạn liên quan rồi làm lại nhé."}
+                : " Chưa đạt 75%, xem lại đoạn liên quan rồi làm lại."}
             </p>
             <GhostBtn
               onClick={() => {
@@ -7323,81 +8314,52 @@ function LectureQuiz(props: ViewProps & { lectureId: string; title: string }) {
 
 function LecturesView(props: ViewProps & { lectureId?: string }) {
   const { go, state } = props;
-  const lecture = LECTURES.find((l) => l.id === props.lectureId) ?? LECTURES[0]!;
   const lessons = lessonMap(state);
-
   const doneLectures = LECTURES.filter((l) => lessons.get(`lecture-${l.id}`)?.status === "done").length;
+  const lecture = LECTURES.find((l) => l.id === props.lectureId);
 
+  if (!lecture) {
+    return (
+      <div className="mx-auto grid w-full max-w-3xl gap-4">
+        <PageHead
+          crumb="Lộ trình · Bài giảng video"
+          title="Bài giảng video"
+          sub={`Đã xong ${doneLectures}/${LECTURES.length} bài`}
+        />
+        <ProgressBar value={(doneLectures / LECTURES.length) * 100} tone="green" />
+        <nav className="grid gap-2.5" aria-label="Danh sách bài giảng">
+          {LECTURES.map((l, i) => {
+            const prog = lessons.get(`lecture-${l.id}`);
+            const pct = prog?.status === "done" ? 100 : (prog?.score ?? 0);
+            return (
+              <button
+                key={l.id}
+                type="button"
+                onClick={() => go({ name: "lectures", id: l.id })}
+                className="flex min-h-14 items-center gap-3 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3 text-left transition hover:border-[var(--accent)]"
+              >
+                <span className="relative flex aspect-video w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--lilac)] text-[var(--accent-strong)]">
+                  <Video size={22} />
+                  <span className="absolute inset-x-0 bottom-0 h-1 bg-[var(--border)]">
+                    <span className="block h-full bg-[var(--green)]" style={{ width: `${pct}%` }} />
+                  </span>
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">Bài {i + 1}: {l.title}</span>
+                  <span className="block text-sm text-[var(--dim)]">{l.chapter} · {l.segments.length} đoạn{pct > 0 && pct < 100 ? ` · đã xem ${pct}%` : ""}</span>
+                </span>
+                {prog?.status === "done" ? <Check size={18} className="shrink-0 text-[var(--green)]" /> : <ChevronRight size={18} className="shrink-0 text-[var(--dim)]" />}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+    );
+  }
   return (
     <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <PageHead
-        crumb="Lộ trình · Bài giảng video"
-        title="Bài giảng video"
-        sub={`Đã xong ${doneLectures}/${LECTURES.length} bài · slide + giọng giảng + phụ đề song ngữ + ghi chú mốc thời gian.`}
-      />
-      <Card className="!p-3.5 lg:hidden">
-        <label className="grid min-w-0 gap-1.5 text-sm font-semibold">
-          <span>Chọn bài giảng ({doneLectures}/{LECTURES.length} đã xong)</span>
-          <select
-            aria-label="Chọn bài giảng video"
-            value={lecture.id}
-            onChange={(e) => go({ name: "lectures", id: e.target.value })}
-            className="min-h-11 min-w-0 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 font-medium"
-          >
-            {LECTURES.map((l, i) => {
-              const prog = lessons.get(`lecture-${l.id}`);
-              const status = prog?.status === "done" ? "✓ " : "";
-              return (
-                <option key={l.id} value={l.id}>
-                  {status}Bài {i + 1}: {l.title} — {l.vi}
-                </option>
-              );
-            })}
-          </select>
-        </label>
-      </Card>
-      <div className="grid min-w-0 gap-5 lg:grid-cols-[280px_1fr]">
-        <Card className="hidden h-fit !p-3 lg:block">
-          <div className="px-1.5 pb-2 pt-1">
-            <h2 className="font-bold">Lộ trình bài giảng</h2>
-            <p className="text-xs text-[var(--dim)]">Đã xong {doneLectures}/{LECTURES.length} bài</p>
-            <div className="mt-1.5">
-              <ProgressBar value={(doneLectures / LECTURES.length) * 100} tone="green" />
-            </div>
-          </div>
-          <ul className="grid gap-1">
-            {LECTURES.map((l) => {
-              const prog = lessons.get(`lecture-${l.id}`);
-              const active = l.id === lecture.id;
-              return (
-                <li key={l.id}>
-                  <button
-                    type="button"
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => go({ name: "lectures", id: l.id })}
-                    className={`flex w-full items-start gap-2.5 rounded-[var(--radius)] px-3 py-2.5 text-left transition ${
-                      active ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-alt)]"
-                    }`}
-                  >
-                    <StatusIcon done={prog?.status === "done"} started={prog?.status === "in_progress"} />
-                    <span className="min-w-0">
-                      <span className="block text-xs font-medium text-[var(--dim)]">{l.chapter}</span>
-                      <span className={`block font-semibold leading-snug ${active ? "text-[var(--accent-strong)]" : ""}`}>
-                        {l.title}
-                      </span>
-                      <span className="block text-sm text-[var(--dim)]">
-                        {l.vi}
-                        {prog?.score != null && prog.status !== "done" ? ` · đã xem ${prog.score}%` : ""}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-        </Card>
-        <LecturePlayer key={lecture.id} {...props} lectureId={lecture.id} />
-      </div>
+      <LecturePlayer key={lecture.id} {...props} lectureId={lecture.id} />
+      <NavCard title="Danh sách bài giảng" desc={`Đã xong ${doneLectures}/${LECTURES.length} bài`} icon={<Video size={20} />} onClick={() => go({ name: "lectures" })} />
     </div>
   );
 }
@@ -7417,6 +8379,7 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
   const [speed, setSpeed] = useState(1);
   const [showSub, setShowSub] = useState(true);
   const [showSlides, setShowSlides] = useState(false);
+  const [lectureTab, setLectureTab] = useState<"chapters" | "theory" | "transcript" | "notes">("theory");
   const [segTime, setSegTime] = useState(0);
   const [segDuration, setSegDuration] = useState(0);
   const [noteText, setNoteText] = useState("");
@@ -7479,7 +8442,7 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
       setNoteText("");
       showToast("Đã lưu ghi chú");
     },
-    onError: () => showToast("Chưa lưu được ghi chú, chị thử lại giúp em"),
+    onError: () => showToast("Chưa lưu được ghi chú, thử lại nhé"),
   });
 
   const deleteNoteMut = useMutation({
@@ -7487,48 +8450,33 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
 
+  const segmentList = (
+    <ol className="grid gap-1.5" aria-label="Các đoạn trong bài giảng">
+      {lecture.segments.map((sg, i) => (
+        <li key={sg.title}>
+          <button
+            type="button"
+            aria-current={i === segment ? "true" : undefined}
+            onClick={() => jumpSegment(i)}
+            className={`flex min-h-11 w-full items-center gap-2 rounded-[16px] border px-3 py-2 text-left text-sm font-semibold transition ${
+              i === segment
+                ? "border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent-strong)]"
+                : i < segment
+                  ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]"
+                  : "border-[var(--border)] bg-[var(--surface)]"
+            }`}
+          >
+            <span className="shrink-0">{i + 1}.</span>
+            <span className="min-w-0 flex-1">{sg.title}</span>
+            {i < segment && <Check size={15} className="shrink-0" />}
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
   return (
-    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <div>
-        <p className="text-sm text-[var(--dim)]">{lecture.chapter}</p>
-        <h2 className="text-xl font-bold leading-tight sm:text-2xl">
-          {lecture.title} — {lecture.vi}
-        </h2>
-        {prog?.status === "done" ? (
-          <p className="mt-1 text-sm font-semibold text-[var(--green)]">Đã xem xong bài này.</p>
-        ) : prog?.score != null ? (
-          <p className="mt-1 text-sm text-[var(--dim)]">Đã xem {prog.score}% bài này.</p>
-        ) : null}
-        {LECTURE_TAXONOMY[lecture.id] && (
-          <p className="mt-2">
-            <TopicLevelTags
-              topic={LECTURE_TAXONOMY[lecture.id]!.topic}
-              level={LECTURE_TAXONOMY[lecture.id]!.level}
-            />
-          </p>
-        )}
-        <ol className="mt-3 flex flex-wrap gap-1.5" aria-label="Các đoạn trong bài giảng">
-          {lecture.segments.map((s, i) => (
-            <li key={s.title}>
-              <button
-                type="button"
-                aria-current={i === segment ? "true" : undefined}
-                onClick={() => jumpSegment(i)}
-                className={`min-h-10 rounded-full border px-3 py-1.5 text-sm font-medium transition ${
-                  i === segment
-                    ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                    : i < segment
-                      ? "border-[var(--green)] bg-[var(--green-soft)] text-[var(--green)]"
-                      : "border-[var(--border)] bg-[var(--surface)]"
-                }`}
-              >
-                {i + 1}. {s.title}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </div>
-
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_280px]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <div
         ref={frameRef}
         className="relative aspect-video w-full overflow-hidden rounded-[var(--radius)] bg-[#10233a] text-white"
@@ -7550,9 +8498,9 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
 
         {showSub && (
           <div className="absolute inset-x-0 bottom-[52px] flex justify-center px-4">
-            <p className="max-w-[92%] rounded bg-black/70 px-3.5 py-2 text-center text-[clamp(12px,2.4vw,16px)] leading-snug">
+            <p className="max-w-[96%] rounded-lg bg-black/60 px-3 py-1.5 text-center text-[11px] leading-snug sm:text-[clamp(12px,2vw,15px)]">
               {seg.subtitle}
-              <span className="mt-0.5 block text-sky-200">{seg.subtitleVi}</span>
+              <span className="mt-0.5 block text-sky-200/90">{seg.subtitleVi}</span>
             </p>
           </div>
         )}
@@ -7610,7 +8558,7 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
                   aria-label="Tốc độ phát"
                   value={speed}
                   onChange={(e) => setSpeed(Number(e.target.value))}
-                  className="min-h-10 rounded bg-white/15 px-2 py-1.5 font-medium text-white [&>option]:text-black"
+                  className="min-h-11 rounded bg-white/15 px-2 py-1.5 font-medium text-white [&>option]:text-black"
                 >
                   {[0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => (
                     <option key={s} value={s}>
@@ -7661,8 +8609,40 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
         />
       </div>
 
+      <div>
+        <h2 className="text-xl font-bold leading-tight sm:text-2xl">
+          {lecture.title} — {lecture.vi}
+        </h2>
+        {prog?.status === "done" ? (
+          <p className="mt-1 text-sm font-semibold text-[var(--green)]">Đã xem xong bài này.</p>
+        ) : prog?.score != null ? (
+          <p className="mt-1 text-sm text-[var(--dim)]">Đã xem {prog.score}% bài này.</p>
+        ) : null}
+        {LECTURE_TAXONOMY[lecture.id] && (
+          <p className="mt-2">
+            <TopicLevelTags
+              topic={LECTURE_TAXONOMY[lecture.id]!.topic}
+              level={LECTURE_TAXONOMY[lecture.id]!.level}
+            />
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="Nội dung dưới video">
+        <span className="lg:hidden"><Chip active={lectureTab === "chapters"} onClick={() => setLectureTab("chapters")}>Chương</Chip></span>
+        <Chip active={lectureTab === "theory"} onClick={() => setLectureTab("theory")}>Lý thuyết</Chip>
+        <Chip active={lectureTab === "transcript"} onClick={() => setLectureTab("transcript")}>Transcript</Chip>
+        <Chip active={lectureTab === "notes"} onClick={() => setLectureTab("notes")}>Ghi chú</Chip>
+      </div>
+      {lectureTab === "chapters" && (
+      <Card className="lg:hidden">
+        <h3 className="mb-2.5 font-bold">Chương · {lecture.segments.length} đoạn</h3>
+        {segmentList}
+      </Card>
+      )}
+      {lectureTab === "theory" && (
       <Card>
-        <h3 className="mb-2.5 font-bold">Lý thuyết văn bản</h3>
+        <h3 className="mb-2.5 font-bold">Lý thuyết</h3>
         <ul className="grid gap-1.5 leading-relaxed">
           {lecture.theory.map((line) => (
             <li key={line} className="flex items-start gap-2">
@@ -7699,29 +8679,35 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
           </div>
         )}
       </Card>
-
+      )}
+      {lectureTab === "transcript" && (
       <Card>
-        <h3 className="mb-2.5 font-bold">Transcript đồng bộ</h3>
+        <h3 className="mb-2.5 font-bold">Transcript</h3>
         <ol className="grid gap-1.5">
           {lecture.segments.map((s, i) => (
-            <li key={s.title}>
+            <li
+              key={s.title}
+              className={`rounded-[var(--radius)] px-3.5 py-2.5 leading-relaxed transition ${
+                i === segment ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-alt)]"
+              }`}
+            >
               <button
                 type="button"
                 aria-current={i === segment ? "true" : undefined}
+                aria-label={`Nhảy tới đoạn ${i + 1}: ${s.title}`}
                 onClick={() => jumpSegment(i)}
-                className={`w-full rounded-[var(--radius)] px-3.5 py-2.5 text-left leading-relaxed transition ${
-                  i === segment ? "bg-[var(--accent-soft)]" : "hover:bg-[var(--surface-alt)]"
-                }`}
+                className="mr-2 min-h-11 font-semibold text-[var(--accent-strong)]"
               >
-                <span className="mr-2 font-semibold text-[var(--accent-strong)]">Đoạn {i + 1}</span>
-                {s.subtitle}
-                <span className="block text-sm text-[var(--dim)]">{s.subtitleVi}</span>
+                Đoạn {i + 1}
               </button>
+              <TappableText text={s.subtitle} />
+              <span className="block text-sm text-[var(--dim)]">{s.subtitleVi}</span>
             </li>
           ))}
         </ol>
       </Card>
-
+      )}
+      {lectureTab === "notes" && (
       <Card>
         <h3 className="mb-1 font-bold">Ghi chú theo mốc thời gian</h3>
         <p className="mb-3 text-sm text-[var(--dim)]">
@@ -7747,7 +8733,7 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
             disabled={noteMut.isPending}
             onClick={() => {
               if (!noteText.trim()) {
-                setNoteError("Chị viết ghi chú trước rồi bấm Lưu nhé.");
+                setNoteError("Viết ghi chú trước rồi bấm Lưu.");
                 return;
               }
               noteMut.mutate();
@@ -7782,9 +8768,7 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
           </ul>
         )}
       </Card>
-
-      <LectureSegmentCheck lectureId={lecture.id} segment={segment} segmentTitle={seg.title} />
-
+      )}
       <LectureQuiz key={lecture.id} {...props} lectureId={lecture.id} title={lecture.title} />
 
       <div className="flex flex-wrap gap-2">
@@ -7804,6 +8788,11 @@ function LecturePlayer(props: ViewProps & { lectureId: string }) {
           Bài sau <ChevronRight size={17} />
         </GhostBtn>
       </div>
+      </div>
+      <aside className="sticky top-4 hidden rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3.5 shadow-[var(--shadow-soft)] lg:block" aria-label="Chương bài giảng">
+        <h3 className="mb-2.5 font-bold">Chương · {lecture.segments.length} đoạn</h3>
+        {segmentList}
+      </aside>
     </div>
   );
 }
@@ -7856,8 +8845,8 @@ function buildExamQuestions(counts: Record<string, number>): MockQuestion[] {
     let taken = 0;
     for (const g of groups) {
       if (taken >= need) break;
+      // Giữ trọn nhóm Part 3/4/6/7, không xé lẻ câu khỏi bài nghe/đoạn văn.
       for (const q of g.questions) {
-        if (taken >= need) break;
         result.push({
           groupId: g.id,
           groupLabel: `Part ${part.num}: ${part.name}`,
@@ -7909,8 +8898,9 @@ function buildMockPool(scope: string): MockQuestion[] {
   return pool;
 }
 
-function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
+function MockView({ go, state, onAttempt, onMistake, showToast }: ViewProps) {
   const [mode, setMode] = useState<"practice" | "full">("practice");
+  const [mockTab, setMockTab] = useState<"standard" | "custom">("standard");
   const [scope, setScope] = useState("all");
   const [topic, setTopic] = useState("Tất cả");
   const [level, setLevel] = useState("Tất cả");
@@ -7944,13 +8934,22 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
       (item) =>
         (topic === "Tất cả" ||
           classifyTopic(`${item.passage ?? ""} ${item.transcript ?? ""} ${item.q.q} ${item.q.options.join(" ")}`) === topic) &&
-        (level === "Tất cả" || levelOfText(item.q.q) === level),
+        (level === "Tất cả" || getQuestionLevelMeta({ partNum: item.partNum, passage: item.passage, transcript: (item.partNum ?? 9) <= 2 ? undefined : item.transcript, question: item.q.q, options: item.q.options }).level === level),
     );
     if (pool.length === 0) {
-      showToast("Chưa có câu nào khớp chủ đề/cấp này, chị chọn bộ lọc khác nhé");
+      showToast("Chưa có câu nào khớp chủ đề/cấp này, chọn bộ lọc khác");
       return;
     }
-    const picked = shuffleItems(pool).slice(0, Math.min(limit, pool.length));
+    const byGroup = new Map<string, MockQuestion[]>();
+    for (const item of pool) {
+      const key = item.groupId ?? item.q.q;
+      byGroup.set(key, [...(byGroup.get(key) ?? []), item]);
+    }
+    const picked: MockQuestion[] = [];
+    for (const groupItems of shuffleItems([...byGroup.values()])) {
+      if (picked.length >= limit) break;
+      picked.push(...groupItems);
+    }
     setQuestions(picked);
     setAnswers(picked.map(() => null));
     setSubmitted(false);
@@ -7988,8 +8987,8 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
     setDeadline(null);
     const score = questions.filter(({ q }, i) => answers[i] === q.answer).length;
     const scopeLabel =
-      scope === "all" ? "Tất cả Part 1-7" : scope === "listening" ? "Listening Part 1-4" : scope === "reading" ? "Reading Part 5-7" : scope === "grammar" ? "Ngữ pháp 12 thì" : `Part ${scope.replace("part", "")}`;
-    onAttempt("mock", presetLabel ?? `${mode === "full" ? "Full test" : "Practice"} · ${scopeLabel}`, score, questions.length);
+      scope === "all" ? "Tất cả Part 1-7" : scope === "listening" ? "Nghe Part 1-4" : scope === "reading" ? "Đọc Part 5-7" : scope === "grammar" ? "Ngữ pháp 12 thì" : `Part ${scope.replace("part", "")}`;
+    onAttempt("mock", presetLabel ?? `${mode === "full" ? "Thi thử" : "Tự luyện"} · ${scopeLabel}`, score, questions.length);
     questions.forEach(({ q, groupLabel }, i) => {
       if (answers[i] !== q.answer)
         onMistake({
@@ -8009,24 +9008,26 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
+        art={questions ? undefined : cuteBoyWave}
+        artAlt="Cậu bé tóc mây xanh vẫy tay"
         crumb="Ôn tập & kiểm tra · Luyện đề"
-        title="Luyện đề Practice / Full test"
-        sub="Đề đúng tỉ lệ TOEIC thật (Part 1: 6, Part 2: 25, Part 3: 39, Part 4: 30, Part 5: 30, Part 6: 16, Part 7: 54). Listening 45 phút, Reading 75 phút. Part 1-2 ẩn chữ đáp án như phòng thi; transcript và giải thích hiện sau khi nộp."
+        title={questions ? (presetLabel ?? "Đang làm đề") : "Luyện đề"}
+        sub={questions ? undefined : "Đúng tỉ lệ TOEIC · Listening 45′ · Reading 75′"}
       />
-
+      {!questions && (<>
+      <div className="flex gap-2" role="tablist" aria-label="Loại đề">
+        <Chip active={mockTab === "standard"} onClick={() => setMockTab("standard")}>Đề chuẩn</Chip>
+        <Chip active={mockTab === "custom"} onClick={() => setMockTab("custom")}>Tự chọn</Chip>
+      </div>
+      {mockTab === "standard" && (
       <Card>
-        <h2 className="mb-1 text-lg font-bold">Đề thi theo format thật</h2>
-        <p className="mb-3 text-sm leading-relaxed text-[var(--dim)]">
-          Chọn preset để làm đúng số câu, đúng tỉ lệ Part và đúng thời gian. Hết giờ bài tự nộp,
-          câu sai tự lưu vào Ôn lại lỗi sai.
-        </p>
         <div className="grid gap-2.5 sm:grid-cols-2">
-          {EXAM_PRESETS.map((preset) => (
+          {[...EXAM_PRESETS].sort((a, b) => (a.id === "full-test" ? -1 : b.id === "full-test" ? 1 : 0)).map((preset) => (
             <button
               key={preset.id}
               type="button"
               onClick={() => startPreset(preset)}
-              className="rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-[var(--accent)]"
+              className={`rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition hover:border-[var(--accent)] ${preset.id === "full-test" ? "sm:col-span-2 border-[var(--accent)] bg-[var(--accent-soft)]" : ""}`}
             >
               <span className="block font-bold text-[var(--accent-strong)]">{preset.title}</span>
               <span className="mt-0.5 block text-sm text-[var(--dim)]">{preset.desc}</span>
@@ -8039,30 +9040,27 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
           </p>
         )}
       </Card>
-
-      <Card>
-        <h2 className="mb-2.5 font-bold">Luyện đề theo chủ đề & cấp độ</h2>
+      )}
+      {mockTab === "custom" && (<>
+      <FilterDetails label={topic !== "Tất cả" || level !== "Tất cả" ? `Lọc · ${topic} · ${level}` : "Lọc"}>
         <TopicLevelFilter
           topic={topic}
           level={level}
           onTopic={setTopic}
           onLevel={setLevel}
           topicCounts={countBy(bankQuestions, (q) => classifyTopic(`${q.q} ${q.options.join(" ")}`))}
-          levelCounts={countBy(bankQuestions, (q) => levelOfText(q.q))}
-          totalLabel={`${bankQuestions.length} câu Part 1-7`}
+          levelCounts={countBy(PARTS.flatMap((part) => part.groups.flatMap((g) => g.questions.map((q) => getQuestionLevelMeta({ partNum: part.num, passage: g.passage, transcript: part.num <= 2 ? undefined : g.transcript, question: q.q, options: q.options }).level ?? "unknown"))), (lv) => lv)}
+          totalLabel={`${fmtNum(bankQuestions.length)} câu Part 1-7`}
         />
-        <p className="mt-2.5 text-sm text-[var(--dim)]">
-          Bộ lọc áp dụng cho đề Practice tự tạo bên dưới. Preset format thật giữ nguyên tỉ lệ Part như phòng thi.
-        </p>
-      </Card>
+      </FilterDetails>
 
       <Card>
         <div className="grid gap-4 sm:grid-cols-2">
           <fieldset>
             <legend className="mb-2 text-sm font-semibold">Chế độ</legend>
             <div className="flex gap-2">
-              <Chip active={mode === "practice"} onClick={() => setMode("practice")}>Practice</Chip>
-              <Chip active={mode === "full"} onClick={() => setMode("full")}>Full test</Chip>
+              <Chip active={mode === "practice"} onClick={() => setMode("practice")}>Luyện thường</Chip>
+              <Chip active={mode === "full"} onClick={() => setMode("full")}>Thi thử bấm giờ</Chip>
             </div>
           </fieldset>
           <label className="block">
@@ -8073,8 +9071,8 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
               className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5"
             >
               <option value="all">Tất cả Part 1-7</option>
-              <option value="listening">Listening: Part 1-4</option>
-              <option value="reading">Reading: Part 5-7</option>
+              <option value="listening">Nghe (Listening): Part 1-4</option>
+              <option value="reading">Đọc (Reading): Part 5-7</option>
               <option value="grammar">Ngữ pháp 12 thì</option>
               {PARTS.map((p) => (
                 <option key={p.id} value={p.id}>Part {p.num}: {p.name}</option>
@@ -8093,11 +9091,11 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
               ))}
             </select>
           </label>
+          {mode === "full" && (
           <label className="block">
-            <span className="mb-2 block text-sm font-semibold">Giới hạn thời gian (Full test)</span>
+            <span className="mb-2 block text-sm font-semibold">Giới hạn thời gian</span>
             <select
               value={minutes}
-              disabled={mode === "practice"}
               onChange={(e) => setMinutes(Number(e.target.value))}
               className="min-h-11 w-full rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2.5 disabled:opacity-50"
             >
@@ -8106,6 +9104,7 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
               ))}
             </select>
           </label>
+          )}
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <PrimaryBtn onClick={start}>
@@ -8118,12 +9117,18 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
           )}
         </div>
       </Card>
-
+      </>)}
+      </>)}
       {questions && (
         <div ref={questionsRef} className="grid scroll-mt-4 gap-4">
+          <div>
+            <GhostBtn onClick={() => { setQuestions(null); setDeadline(null); setSubmitted(false); setPresetLabel(null); setIsExam(false); }}>
+              <ChevronLeft size={16} /> Chọn đề khác
+            </GhostBtn>
+          </div>
           {isExam && deadline && !submitted && (
             <p className="sticky top-2 z-20 inline-flex w-fit items-center gap-2 rounded-full bg-[var(--amber-soft)] px-3.5 py-2 font-bold tabular-nums text-[var(--amber)] shadow">
-              <Timer size={17} /> {presetLabel ?? "Full test"} · Còn {fmtTime(secondsLeft)} · Đã chọn {answers.filter((a) => a !== null).length}/{questions.length} câu
+              <Timer size={17} /> {presetLabel ?? "Thi thử"} · Còn {fmtTime(secondsLeft)} · Đã chọn {answers.filter((a) => a !== null).length}/{questions.length} câu
             </p>
           )}
           {questions.map((item, i) => {
@@ -8141,7 +9146,7 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
               ))}
               {firstOfGroup && item.passage && (
                 <div className="mb-3 whitespace-pre-line rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 leading-[1.7]">
-                  {item.passage}
+                  {submitted || !isExam ? <TappableText text={item.passage} /> : item.passage}
                 </div>
               )}
               <McqBlock
@@ -8152,12 +9157,16 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
                 hideQuestion={(item.partNum ?? 9) <= 2}
                 hideOptions={(item.partNum ?? 9) <= 2}
                 speakable={mode === "practice" && (item.partNum ?? 9) >= 5}
-                showTags={mode === "practice" && (item.partNum ?? 9) >= 3}
+                showTags={mode === "practice"}
+                levelMeta={getQuestionLevelMeta({ partNum: item.partNum, passage: item.passage, transcript: (item.partNum ?? 9) <= 2 ? undefined : item.transcript, question: item.q.q, options: item.q.options })}
+                topicText={`${item.passage ?? ""} ${item.transcript ?? ""} ${item.q.q} ${item.q.options.join(" ")}`}
+                mistakeSource={`Luyện đề · ${item.groupLabel}`}
+                existingMistake={state.mistakes.some((m) => m.source === `Luyện đề · ${item.groupLabel}` && m.question === item.q.q)}
                 onSelect={(v) => setAnswers((a) => a.map((x, j) => (j === i ? v : x)))}
               />
               {submitted && firstOfGroup && item.transcript && (
                 <p className="mt-3 rounded-[var(--radius)] bg-[var(--surface-alt)] p-3.5 text-sm leading-relaxed">
-                  <strong>Transcript:</strong> {item.transcript}
+                  <strong>Transcript:</strong> <TappableText text={item.transcript} />
                 </p>
               )}
             </Card>
@@ -8189,43 +9198,42 @@ function MockView({ state, onAttempt, onMistake, showToast }: ViewProps) {
                     .join(" · ")}
                 </p>
                 <p className="text-sm">Câu sai đã lưu vào Ôn lại lỗi sai kèm transcript và giải thích.</p>
+                <div>
+                  <GhostBtn onClick={() => go({ name: "home", page: "progress" })}>
+                    <Trophy size={16} /> Xem Tiến độ & kết quả
+                  </GhostBtn>
+                </div>
               </div>
             )}
           </div>
         </div>
       )}
 
+      {!questions && (
       <Card>
         <h2 className="mb-3 flex items-center gap-2 text-lg font-bold">
-          <Trophy size={20} className="text-[var(--accent)]" /> Bảng điểm & lịch sử luyện đề
+          <Trophy size={20} className="text-[var(--accent)]" /> Lịch sử luyện đề
         </h2>
         {history.length === 0 ? (
           <p className="text-sm text-[var(--dim)]">Chưa có lượt luyện đề nào. Kết quả mỗi lượt sẽ lưu ở đây.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[420px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--border)] text-[var(--dim)]">
-                  <th className="py-2 pr-3 font-semibold">Đề</th>
-                  <th className="py-2 pr-3 font-semibold">Điểm</th>
-                  <th className="py-2 pr-3 font-semibold">Tỉ lệ</th>
-                  <th className="py-2 font-semibold">Ngày làm</th>
-                </tr>
-              </thead>
-              <tbody>
-                {history.map((a) => (
-                  <tr key={a.id} className="border-b border-[var(--border)] last:border-0">
-                    <td className="py-2.5 pr-3 font-medium">{a.label}</td>
-                    <td className="py-2.5 pr-3 font-bold text-[var(--accent-strong)]">{a.score}/{a.total}</td>
-                    <td className="py-2.5 pr-3">{Math.round((a.score / a.total) * 100)}%</td>
-                    <td className="py-2.5 text-[var(--dim)]">{new Date(a.createdAt).toLocaleDateString("vi-VN")}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <ul className="grid gap-1">
+            {history.map((a) => (
+              <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 border-b border-[var(--border)] py-2.5 text-sm last:border-0">
+                <span className="min-w-0 flex-1 font-medium">{a.label}</span>
+                <span className="font-bold text-[var(--accent-strong)]">{a.score}/{a.total} · {Math.round((a.score / a.total) * 100)}%</span>
+                <span className="text-[var(--dim)]">{new Date(a.createdAt).toLocaleDateString("vi-VN")}</span>
+              </li>
+            ))}
+          </ul>
         )}
+        <div className="mt-3">
+          <GhostBtn onClick={() => go({ name: "home", page: "progress" })}>
+            <Trophy size={16} /> Xem Tiến độ & kết quả
+          </GhostBtn>
+        </div>
       </Card>
+      )}
     </div>
   );
 }
@@ -8247,9 +9255,11 @@ function MistakesView({ go, state, showToast }: ViewProps) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
+        art={cuteKidQuiet}
+        artAlt="Em bé tóc mây nhắm mắt nghỉ ngơi"
         crumb="Ôn tập & kiểm tra"
         title="Ôn lại lỗi sai"
-        sub="Mọi câu làm sai ở ngữ pháp, Part 1-7, dictation, dịch và luyện đề đều gom về đây. Ôn xong bấm Đã ôn xong để cất đi."
+        sub={undefined}
       />
       <div className="flex flex-wrap gap-2">
         <Chip active={!showResolved} onClick={() => setShowResolved(false)}>
@@ -8258,18 +9268,24 @@ function MistakesView({ go, state, showToast }: ViewProps) {
         <Chip active={showResolved} onClick={() => setShowResolved(true)}>
           Đã ôn xong ({resolved.length})
         </Chip>
+        {open.length > 0 && (
+          <GhostBtn onClick={() => go({ name: "settings" })}>
+            <Download size={16} /> Xuất Anki
+          </GhostBtn>
+        )}
       </div>
+      
       {list.length === 0 ? (
-        <Card>
-          <p className="font-semibold">{showResolved ? "Chưa có lỗi nào đã ôn xong." : "Không có lỗi sai nào chờ ôn."}</p>
-          <p className="mt-1 text-sm leading-relaxed text-[var(--dim)]">
-            {showResolved
-              ? "Khi chị đánh dấu đã ôn xong, lỗi sẽ chuyển sang mục này."
-              : "Làm bài ở Part 1-7 hoặc luyện đề, câu sai sẽ tự lưu vào đây để ôn lại."}
-          </p>
-          <div className="mt-4">
+        <Card className="">
+          <CuteEmpty
+            celebrate={!showResolved}
+            title={showResolved ? "Chưa có lỗi nào đã ôn xong" : "Không có lỗi sai nào chờ ôn"}
+            desc={showResolved
+              ? "Khi đánh dấu đã ôn xong, lỗi sẽ chuyển sang mục này."
+              : "Sạch lỗi rồi. Câu sai mới sẽ tự lưu vào đây."}
+          >
             <PrimaryBtn onClick={() => go({ name: "mock" })}>Vào luyện đề</PrimaryBtn>
-          </div>
+          </CuteEmpty>
         </Card>
       ) : (
         <div className="grid gap-3">
@@ -8278,14 +9294,14 @@ function MistakesView({ go, state, showToast }: ViewProps) {
               <p className="text-sm font-semibold text-[var(--accent-strong)]">
                 {m.source} · {new Date(m.createdAt).toLocaleDateString("vi-VN")}
               </p>
-              <p className="mt-1.5 font-medium leading-relaxed">{m.question}</p>
+              <p className="mt-1.5 font-medium leading-relaxed"><TappableText text={m.question} /></p>
               <p className="mt-2 text-sm leading-relaxed">
-                <span className="font-semibold text-[var(--red)]">Chị đã chọn:</span> {m.userAnswer}
+                <span className="font-semibold text-[var(--red)]">đã chọn:</span> {m.userAnswer}
               </p>
               <p className="text-sm leading-relaxed">
-                <span className="font-semibold text-[var(--green)]">Đáp án đúng:</span> {m.correctAnswer}
+                <span className="font-semibold text-[var(--green)]">Đáp án đúng:</span> <TappableText text={m.correctAnswer} />
               </p>
-              {m.explain && <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]">{m.explain}</p>}
+              {m.explain && <p className="mt-1.5 text-sm leading-relaxed text-[var(--dim)]"><TappableText text={m.explain} /></p>}
               <div className="mt-3">
                 {m.resolved ? (
                   <GhostBtn onClick={() => resolveMut.mutate({ id: m.id, resolved: false })}>
@@ -8305,7 +9321,7 @@ function MistakesView({ go, state, showToast }: ViewProps) {
   );
 }
 
-function SettingsView({ state, showToast }: ViewProps) {
+function SettingsView({ state, showToast, page }: ViewProps & { page: "hub" | "goal" | "backup" | "stats" }) {
   const queryClient = useQueryClient();
   const [goal, setGoal] = useState(String(state.dailyGoal));
   const [goalError, setGoalError] = useState("");
@@ -8319,7 +9335,7 @@ function SettingsView({ state, showToast }: ViewProps) {
       setSaved(true);
       showToast("Đã lưu mục tiêu thẻ mỗi ngày");
     },
-    onError: () => setGoalError("Chưa lưu được, chị thử lại giúp em."),
+    onError: () => setGoalError("Chưa lưu được, thử lại."),
   });
 
   const importMut = useMutation({
@@ -8354,7 +9370,9 @@ function SettingsView({ state, showToast }: ViewProps) {
 
   return (
     <div className="mx-auto grid w-full max-w-2xl gap-5">
-      <PageHead crumb="Cài đặt" title="Cài đặt học tập" sub="Mục tiêu flashcards mỗi ngày và sao lưu tiến độ học." />
+      <PageHead crumb="Cài đặt" title={page === "goal" ? "Mục tiêu flashcards mỗi ngày" : page === "backup" ? "Sao lưu & Anki" : page === "stats" ? "Thống kê học tập" : "Cài đặt"} sub={undefined} />
+      {page === "hub" && <GoogleAccountCard />}
+      {(page === "hub" || page === "goal") && (
       <Card>
         <h2 className="mb-1 text-lg font-bold">Mục tiêu flashcards mỗi ngày</h2>
         <p className="mb-3.5 text-sm text-[var(--dim)]">
@@ -8391,12 +9409,11 @@ function SettingsView({ state, showToast }: ViewProps) {
         </div>
         {goalError && <p role="alert" className="mt-2 text-sm font-medium text-[var(--red)]">{goalError}</p>}
       </Card>
-
+      )}
+      {(page === "hub" || page === "backup") && (<>
       <Card>
         <h2 className="mb-1 text-lg font-bold">Sao lưu tiến độ</h2>
-        <p className="mb-3.5 text-sm leading-relaxed text-[var(--dim)]">
-          Xuất tiến độ bài học và flashcards thành file JSON, hoặc nhập lại từ file đã xuất trước đó.
-        </p>
+        
         <div className="flex flex-wrap gap-2">
           <PrimaryBtn onClick={exportProgress}>
             <Download size={16} /> Xuất tiến độ JSON
@@ -8431,21 +9448,17 @@ function SettingsView({ state, showToast }: ViewProps) {
         </div>
       </Card>
 
-      <Card>
-        <h2 className="mb-2 text-lg font-bold">Thống kê học tập</h2>
-        <ul className="grid gap-1.5 leading-relaxed">
-          <li>Streak hiện tại: <strong>{calcStreak(state.activity, todaySaigon())} ngày</strong></li>
-          <li>Tổng ngày đã học: <strong>{state.activity.filter((a) => a.actions > 0).length} ngày</strong></li>
-          <li>Bài đã hoàn thành: <strong>{state.lessons.filter((l) => l.status === "done").length} bài</strong></li>
-          <li>Từ đã thuộc: <strong>{state.flashcards.filter((c) => c.known).length}/{VOCAB.length} từ</strong></li>
-          <li>Lỗi sai chờ ôn: <strong>{state.mistakes.filter((m) => !m.resolved).length} lỗi</strong></li>
-        </ul>
-      </Card>
+      <AnkiPanel
+        mistakes={state.mistakes}
+        pinnedIds={new Set(state.flashcards.filter((c) => c.pinned).map((c) => c.wordId))}
+        showToast={showToast}
+      />
+      </>)}
     </div>
   );
 }
 
-function LevelsView({ go, state }: ViewProps) {
+function LevelsView({ go, state, page }: ViewProps & { page: "hub" | "map" | "level1" | "level2" }) {
   const lessons = lessonMap(state);
   const targetView = (target: string): View => {
     if (target === "vocab") return { name: "vocab" };
@@ -8462,28 +9475,28 @@ function LevelsView({ go, state }: ViewProps) {
   return (
     <div className="grid gap-5">
       <PageHead
+        art={cuteGirlFlower}
+        artAlt="Cô bé tóc mây vàng cầm hoa"
         crumb="Lộ trình · 2 cấp độ"
-        title="Lộ trình 2 cấp độ TOEIC"
-        sub="Học từ nền tảng, qua Cấp độ 1 (Pre-Intermediate) rồi Cấp độ 2 (Intermediate). Mỗi cấp độ đi theo chương Listening Part 1-4, Grammar Part 5-6, Reading Part 7, kèm mini-test và Practice Test."
+        title="Lộ trình 2 cấp độ"
+        sub="Nền tảng → Cấp 1 → Cấp 2"
       />
-      <Card className="!bg-[var(--accent-soft)]">
-        <p className="leading-relaxed">
-          <strong>Thứ tự học:</strong> Nền tảng cơ bản → Cấp độ 1 → Cấp độ 2. Speaking và Writing học song song
-          ở mục Luyện 4 kỹ năng để bổ trợ cho Listening/Reading.
-        </p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <PrimaryBtn onClick={() => go({ name: "foundation" })}>Bắt đầu từ nền tảng</PrimaryBtn>
-          <GhostBtn onClick={() => go({ name: "skills", tab: "speaking" })}>Luyện Speaking</GhostBtn>
-          <GhostBtn onClick={() => go({ name: "skills", tab: "writing" })}>Luyện Writing</GhostBtn>
-        </div>
-      </Card>
 
+      {page === "hub" && (
+        <nav className="grid gap-2.5" aria-label="Mục lộ trình">
+          <ol className="grid gap-2.5 sm:grid-cols-3">
+            <li><NavCard title="1 · Nền tảng" desc="IPA, cấu trúc câu, bài giảng" icon={<Shapes size={20} />} bg="var(--sky)" onClick={() => go({ name: "foundation" })} /></li>
+            {LEVELS.map((book, i) => (
+              <li key={book.id}><NavCard title={`${i + 2} · ${book.title}`} desc={book.level} icon={<GraduationCap size={20} />} bg={i === 0 ? "var(--mint)" : "var(--lilac)"} onClick={() => go({ name: "levels", page: i === 0 ? "level1" : "level2" })} /></li>
+            ))}
+          </ol>
+          <div><GhostBtn onClick={() => go({ name: "levels", page: "map" })}><Shapes size={16} /> Bản đồ chủ đề & cấp</GhostBtn></div>
+        </nav>
+      )}
+      {page === "map" && (
       <Card>
-        <h2 className="mb-1 text-lg font-bold">Bản đồ TOEIC theo chủ đề & cấp A2/B1/B2</h2>
-        <p className="mb-4 text-sm leading-relaxed text-[var(--dim)]">
-          Số lượng thật trong ngân hàng: câu Part 1-7, câu Dictation (câu đơn + hội thoại) và thẻ từ vựng.
-          Tiến độ tính từ từ đã thuộc và câu dictation đã qua.
-        </p>
+        <h2 className="mb-3 text-lg font-bold">Bản đồ chủ đề & cấp</h2>
+        
         <div className="grid gap-4 lg:grid-cols-2">
           <div>
             <h3 className="mb-2 font-bold">Theo chủ đề công sở</h3>
@@ -8528,8 +9541,12 @@ function LevelsView({ go, state }: ViewProps) {
             <h3 className="mb-2 font-bold">Theo cấp độ</h3>
             <div className="grid gap-2.5">
               {CEFR_LEVELS.map((lv) => {
-                const partQs = PARTS.flatMap((part) => part.groups.flatMap((g) => g.questions)).filter(
-                  (q) => levelOfText(q.q) === lv,
+                const partQs = PARTS.flatMap((part) =>
+                  part.groups.flatMap((g) =>
+                    g.questions.filter(
+                      (q) => getQuestionLevelMeta({ partNum: part.num, passage: g.passage, transcript: part.num <= 2 ? undefined : g.transcript, question: q.q, options: q.options }).level === lv,
+                    ),
+                  ),
                 ).length;
                 const dictItems = DICTATION.filter((d) => d.level === lv);
                 const dictDone = dictItems.filter(
@@ -8582,7 +9599,8 @@ function LevelsView({ go, state }: ViewProps) {
         </div>
       </Card>
 
-      {LEVELS.map((book) => {
+      )}
+      {(page === "level1" || page === "level2") && LEVELS.filter((_, i) => (page === "level1" ? i === 0 : i === 1)).map((book) => {
         const doneCount = book.chapters.filter((c) => chapterDone(c.target)).length;
         return (
           <Card key={book.id}>
@@ -8680,8 +9698,9 @@ function blankSentence(item: DictationWord): string {
   return re.test(item.example) ? item.example.replace(re, "_____") : `${item.example} (_____)`;
 }
 
-function VocabDictationView({ go, state, onAttempt, onMistake, showToast }: ViewProps) {
-  const [level, setLevel] = useState("B1");
+function VocabDictationView({ go, state, onAttempt, onMistake, showToast, levelParam }: ViewProps & { levelParam?: string }) {
+  const [level, setLevel] = useState(levelParam ?? "B1");
+  useEffect(() => { if (levelParam) { setLevel(levelParam); setIndex(0); } }, [levelParam]);
   const [mode, setMode] = useState<"cloze" | "type">("cloze");
   const [autoCheck, setAutoCheck] = useState(true);
   const [autoPlay, setAutoPlay] = useState(false);
@@ -8754,7 +9773,7 @@ function VocabDictationView({ go, state, onAttempt, onMistake, showToast }: View
 
   const checkTyped = () => {
     if (!typed.trim()) {
-      showToast("Chị gõ từ nghe được trước nhé");
+      showToast("Gõ từ nghe được trước");
       return;
     }
     const correct = typed.trim().toLowerCase() === item.word.toLowerCase();
@@ -8768,35 +9787,18 @@ function VocabDictationView({ go, state, onAttempt, onMistake, showToast }: View
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
         crumb="Luyện nghe viết · Vocabulary"
-        title="Nghe viết từ vựng A1-C2"
-        sub="Chọn cấp độ CEFR và chế độ: điền khuyết 4 lựa chọn có phát âm từng đáp án, hoặc nghe viết thật gõ lại từ. Nghĩa hiển thị bằng tiếng Việt."
+        title={levelParam ? `Nghe viết từ vựng ${levelParam}` : "Nghe viết từ vựng"}
+        sub={undefined}
       />
+      {!levelParam && (
+        <nav className="grid grid-cols-2 gap-2.5" aria-label="Chọn cấp độ CEFR">
+          {ALL_CEFR_LEVELS.map((lv) => (
+            <NavCard key={lv} title={`Cấp ${lv}`} desc={`${dictationWords(lv).length} từ nghe viết`} icon={<Headphones size={20} />} bg="var(--sky)" onClick={() => go({ name: "vocabDictation", level: lv })} />
+          ))}
+        </nav>
+      )}
+      {levelParam && (<>
 
-      <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="tablist" aria-label="Chọn cấp độ CEFR">
-        {ALL_CEFR_LEVELS.map((lv) => (
-          <button
-            key={lv}
-            type="button"
-            role="tab"
-            aria-selected={level === lv}
-            onClick={() => {
-              setLevel(lv);
-              resetCard(0);
-              setSession({ done: 0, correct: 0 });
-            }}
-            className={`min-h-12 rounded-[var(--radius)] border px-3 py-2.5 font-bold transition ${
-              level === lv
-                ? "border-[var(--accent)] bg-[var(--accent)] text-[var(--on-accent)]"
-                : "border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)]"
-            }`}
-          >
-            {lv}
-            <span className={`block text-xs font-medium ${level === lv ? "opacity-90" : "text-[var(--dim)]"}`}>
-              {dictationWords(lv).length} từ
-            </span>
-          </button>
-        ))}
-      </div>
 
       <div className="flex flex-wrap items-center gap-2">
         <Chip active={mode === "cloze"} onClick={() => { setMode("cloze"); resetCard(index); }}>
@@ -8830,7 +9832,7 @@ function VocabDictationView({ go, state, onAttempt, onMistake, showToast }: View
               aria-label="Tốc độ phát audio"
               value={speed}
               onChange={(e) => setSpeed(Number(e.target.value))}
-              className="min-h-10 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5"
+              className="min-h-11 rounded-[var(--radius)] border border-[var(--border)] bg-[var(--surface)] px-2 py-1.5"
             >
               {[0.25, 0.5, 0.75, 1, 1.25, 1.5, 2].map((s) => (
                 <option key={s} value={s}>{s}x</option>
@@ -8930,7 +9932,7 @@ function VocabDictationView({ go, state, onAttempt, onMistake, showToast }: View
             </div>
             <p className="mt-3 text-sm text-[var(--dim)]">Nghĩa tiếng Việt: {item.meaning}</p>
             <label className="mt-3 block">
-              <span className="mb-1.5 block text-sm font-semibold">Từ chị nghe được</span>
+              <span className="mb-1.5 block text-sm font-semibold">Từ nghe được</span>
               <input
                 {...FIELDS.recordMistake.userAnswer}
                 value={typed}
@@ -9008,6 +10010,7 @@ function VocabDictationView({ go, state, onAttempt, onMistake, showToast }: View
           với tốc độ 0.25-2x ở màn Nghe viết này.
         </p>
       </Card>
+      </>)}
     </div>
   );
 }
@@ -9104,7 +10107,7 @@ function SpeakingPracticeView({ state, onAttempt, showToast }: ViewProps) {
         }
       }
     } catch {
-      setError("Chưa mở được micro. Chị cho phép trình duyệt dùng micro rồi thử lại nhé.");
+      setError("Chưa mở được micro. Hãy cho phép trình duyệt dùng micro rồi thử lại nhé.");
     }
   };
 
@@ -9131,14 +10134,16 @@ function SpeakingPracticeView({ state, onAttempt, showToast }: ViewProps) {
   return (
     <div className="mx-auto grid w-full max-w-3xl gap-5">
       <PageHead
+        art={cuteThumbSpeech}
+        artAlt="Cậu bé tóc mây với bong bóng thoại"
         crumb="Luyện 4 kỹ năng · Speaking"
-        title="Luyện nói & chữa phát âm"
-        sub="Nghe câu mẫu, ghi âm giọng của chị, nghe lại bản ghi và so sánh với câu mẫu để thấy từ nào phát âm chưa rõ."
+        title="Luyện nói & chữa âm"
+        sub={`${fmtNum(sentences.length)} câu từ Dictation & Speaking`}
       />
       {!recognitionSupported && (
         <p className="rounded-[var(--radius)] bg-[var(--amber-soft)] px-4 py-3 leading-relaxed text-[var(--amber)]">
-          Trình duyệt này chưa hỗ trợ nhận diện giọng nói thành văn bản. Chị vẫn ghi âm và nghe lại được;
-          muốn chấm tự động từng từ, chị mở bằng Chrome/Edge mới nhất giúp em.
+          Trình duyệt này chưa hỗ trợ nhận diện giọng nói thành văn bản. vẫn ghi âm và nghe lại được;
+          muốn chấm tự động từng từ, mở bằng Chrome/Edge mới nhất.
         </p>
       )}
 
@@ -9150,9 +10155,7 @@ function SpeakingPracticeView({ state, onAttempt, showToast }: ViewProps) {
         <p className="mt-1 text-sm text-[var(--dim)]">{sentence.meaning}</p>
         {sentence.audio && (
           <div className="mt-3.5">
-            <p className="mb-1.5 flex items-center gap-2 text-sm font-semibold">
-              <Headphones size={16} className="text-[var(--accent)]" /> Nghe câu mẫu
-            </p>
+            
             <audio controls preload="metadata" src={sentence.audio} className="w-full" aria-label="Audio câu mẫu luyện nói" />
           </div>
         )}
@@ -9171,17 +10174,20 @@ function SpeakingPracticeView({ state, onAttempt, showToast }: ViewProps) {
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" /> Đang ghi... bấm để dừng
             </button>
           )}
-          <PrimaryBtn
-            disabled={recognitionSupported && !(diff && diff.pct >= 80)}
-            onClick={() => {
-              setIndex((i) => (i + 1) % sentences.length);
-              setTranscript("");
-              setRecordUrl(null);
-              setDuration(0);
-            }}
-          >
-            {diff && diff.pct >= 80 ? "Đạt 80% · Câu tiếp theo" : "Đạt 80% mới qua câu"} <ChevronRight size={16} />
-          </PrimaryBtn>
+          {diff && diff.pct >= 80 ? (
+            <PrimaryBtn
+              onClick={() => {
+                setIndex((i) => (i + 1) % sentences.length);
+                setTranscript("");
+                setRecordUrl(null);
+                setDuration(0);
+              }}
+            >
+              Đạt {diff.pct}% · Câu tiếp theo <ChevronRight size={16} />
+            </PrimaryBtn>
+          ) : (
+            <span className="inline-flex min-h-11 items-center rounded-full bg-[var(--surface-alt)] px-4 py-2 text-sm font-semibold text-[var(--dim)]">Mục tiêu 80%</span>
+          )}
           <GhostBtn
             onClick={() => {
               setIndex((i) => (i + 1) % sentences.length);
@@ -9197,15 +10203,15 @@ function SpeakingPracticeView({ state, onAttempt, showToast }: ViewProps) {
 
         {recordUrl && (
           <div className="mt-4">
-            <p className="mb-1.5 text-sm font-semibold">Nghe lại giọng của chị ({duration} giây)</p>
-            <audio controls src={recordUrl} className="w-full" aria-label="Bản ghi giọng nói của chị" />
+            <p className="mb-1.5 text-sm font-semibold">Nghe lại giọng của bạn ({duration} giây)</p>
+            <audio controls src={recordUrl} className="w-full" aria-label="Bản ghi giọng nói của bạn" />
           </div>
         )}
 
         {transcript && diff && (
           <div role="status" className="mt-4 rounded-[var(--radius)] bg-[var(--surface-alt)] p-4 leading-relaxed">
             <p className={`font-bold ${diff.pct >= 80 ? "text-[var(--green)]" : "text-[var(--red)]"}`}>
-              Đúng {diff.pct}%{diff.pct >= 80 ? " — đạt ngưỡng 80%." : " — chưa đạt 80%, chị đọc lại các từ tô đỏ rồi ghi âm lại nhé."}
+              Đúng {diff.pct}%{diff.pct >= 80 ? " — đạt ngưỡng 80%." : " — chưa đạt 80%, đọc lại các từ tô đỏ rồi ghi âm lại."}
               {" "}· Tốc độ khoảng {wordsPerMinute} từ/phút
             </p>
             <p className="mt-2 text-sm font-semibold">Máy nghe được:</p>
@@ -9226,7 +10232,7 @@ function SpeakingPracticeView({ state, onAttempt, showToast }: ViewProps) {
         )}
         {!transcript && recordUrl && recognitionSupported && (
           <p className="mt-3 text-sm text-[var(--dim)]">
-            Chưa nhận diện được giọng nói trong lượt này. Chị nghe lại bản ghi, so với câu mẫu và ghi âm lại gần micro hơn nhé.
+            Chưa nhận diện được giọng nói trong lượt này. nghe lại bản ghi, so với câu mẫu và ghi âm lại gần micro hơn.
           </p>
         )}
       </Card>

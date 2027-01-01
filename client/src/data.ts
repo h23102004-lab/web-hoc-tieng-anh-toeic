@@ -1,4 +1,4 @@
-// Nội dung học tự biên soạn cho Hoài Anh: 12 thì, từ vựng TOEIC/công việc/content,
+// Nội dung học tự biên soạn: 12 thì, từ vựng TOEIC/công việc/content,
 // Part 1-7, dictation và bài giảng video. Tiến độ học lưu ở server, không nằm ở đây.
 // Ngân hàng câu mở rộng (đủ 200 câu đúng tỉ lệ đề thật) nằm ở toeicBank.ts.
 import {
@@ -1707,7 +1707,7 @@ const SPEAKING_TASKS_BASE: SpeakingTask[] = [
     level: "Cơ bản",
     prompt: "Giới thiệu tên, công việc và một sở thích của chị trong khoảng 30 giây.",
     support: ["My name is ...", "I work as a ...", "In my free time, I like ..."],
-    sample: "My name is Hoai Anh. I work in marketing and content. In my free time, I like teaching and learning English.",
+    sample: "My name is Anna. I work in marketing and content. In my free time, I like teaching and learning English.",
     seconds: 30,
   },
   {
@@ -1936,7 +1936,7 @@ export const WRITING_COACH: WritingCoachTask[] = [
       "I look forward to hearing from you.",
     ],
     goodSample:
-      "Dear Ms. Lee, Thank you for your email about the meeting. I would like to confirm that I can attend on Friday at 10 a.m. I will bring the updated report with me. Please let me know if you need anything else. Best regards, Hoai Anh",
+      "Dear Ms. Lee, Thank you for your email about the meeting. I would like to confirm that I can attend on Friday at 10 a.m. I will bring the updated report with me. Please let me know if you need anything else. Best regards, Anna",
     weakSample: "Hi, ok Friday fine. I bring report. Bye.",
     weakWhy: "Quá ngắn, thiếu chào hỏi trang trọng, sai ngữ pháp (I bring → I will bring), chưa trả lời đủ ý.",
     errors: [

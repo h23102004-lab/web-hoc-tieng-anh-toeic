@@ -5,11 +5,19 @@
 // `import type { Actions }` is type-only by design: the client bundle never
 // pulls in any server runtime (bun:sqlite, file APIs, etc.). With
 // `verbatimModuleSyntax: true`, dropping `type` is a compile error.
+//
+// Bản tĩnh GitHub Pages (đuôi .github.io hoặc meta static-export) không có
+// server nên dùng staticApi lưu tiến độ trong localStorage, cùng giao diện gọi.
 
 import type { Actions } from "../../server/src/actions";
 import { createActionClient } from "@hatch/space-sdk/client";
+import { isStaticExport, staticApi } from "./staticApi";
 
-export const api = createActionClient<typeof Actions>();
+const serverApi = createActionClient<typeof Actions>();
+
+export const api: typeof serverApi = isStaticExport()
+  ? (staticApi as unknown as typeof serverApi)
+  : serverApi;
 
 // Re-exported for convenience so client code can do
 //

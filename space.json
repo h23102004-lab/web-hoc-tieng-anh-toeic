@@ -1,5 +1,5 @@
 {
-  "description": "Web học tiếng Anh tự học cho Hoài Anh, luyện TOEIC, ngữ pháp từng thì, từ vựng, flashcards, nghe chép chính tả và dịch Việt sang Anh.",
+  "description": "Web học tiếng Anh tự học, luyện TOEIC, ngữ pháp từng thì, từ vựng, flashcards, nghe chép chính tả và dịch Việt sang Anh.",
   "entry": "client/dist/index.html",
   "name": "Web học tiếng Anh",
   "platformVersion": 33,

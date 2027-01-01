@@ -50,3 +50,43 @@ chạy trong runtime của web.
 Mã nguồn không chứa khóa bí mật, mật khẩu hay dữ liệu tiến độ cá nhân
 (`app.db`, `audits/`, build output đã loại bằng `.gitignore`).
 Nội dung học tự biên soạn theo format TOEIC, không sao chép đề/sách.
+
+## Đăng nhập Google
+
+Nút **Đăng nhập với Google** ở trang chính và Cài đặt dùng Google Identity
+Services (OAuth 2.0 / OpenID Connect): web không xin mật khẩu Google, Google
+tự xử lý đăng nhập và trả hồ sơ (avatar/tên/email), có nút Đăng xuất.
+
+Cấu hình còn cần làm một lần trên Google Cloud Console:
+
+1. Tạo OAuth client ID loại **Web application**.
+2. Authorized JavaScript origins: `https://h23102004-lab.github.io`
+   (và origin của bản web đầy đủ nếu dùng ở đó). Luồng phía trình duyệt
+   không cần redirect URI riêng và không dùng client secret.
+3. Điền Client ID: trên GitHub đặt biến Actions `GOOGLE_CLIENT_ID`
+   (Settings > Secrets and variables > Actions > Variables), hoặc khi build
+   tại máy chạy `GOOGLE_CLIENT_ID=... bun scripts/build-pages.ts`
+   (xem `.env.example`). Chưa điền thì nút báo rõ chưa cấu hình, không giả lập
+   đăng nhập.
+
+Tiến độ học: bản đầy đủ lưu trên máy chủ của web; bản GitHub Pages tĩnh lưu
+trong localStorage của trình duyệt. Gắn tiến độ theo tài khoản Google để đồng
+bộ nhiều máy cần backend xác thực ID token phía server — chưa bật ở bản tĩnh.
+
+## Xuất web GitHub Pages (web công khai đuôi github.io)
+
+Repo: https://github.com/h23102004-lab/web-hoc-tieng-anh-toeic
+Link công khai dự kiến: https://h23102004-lab.github.io/web-hoc-tieng-anh-toeic/
+
+- Workflow `.github/workflows/pages.yml` tự build bản tĩnh và deploy Pages
+  mỗi lần push lên `main` (hoặc bấm tay workflow_dispatch). Cần bật một lần:
+  Settings > Pages > Build and deployment > Source: **GitHub Actions**.
+- Build tại máy: `bun scripts/build-pages.ts` → thư mục `dist-pages/`
+  (asset đường dẫn tương đối `./assets/...`, chạy đúng dưới
+  `/web-hoc-tieng-anh-toeic/`; có `.nojekyll`).
+- Bản tĩnh không có server actions: tiến độ/todo/lỗi sai lưu localStorage
+  (`client/src/staticApi.ts`), chấm dịch đối chiếu câu mẫu, chấm viết ước
+  lượng theo độ dài và nói rõ trong giao diện.
+- Source sạch để đẩy GitHub: `.gitignore` đã loại `app.db`, `audits/`,
+  build output, `.env*` (trừ `.env.example`), dữ liệu cá nhân và tên riêng
+  trong giao diện.

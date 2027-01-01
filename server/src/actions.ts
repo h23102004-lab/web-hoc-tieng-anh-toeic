@@ -4,6 +4,17 @@ import * as schema from "./schema";
 
 const daySchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
+// Tiến độ học là dữ liệu riêng của chủ web. Theo hợp đồng nền tảng, lượt gọi
+// không có ctx.viewer là việc của chính chủ web (Muse của chủ chạy thay/task
+// từ trang của chủ); người được chia sẻ hoặc khách qua link đều có ctx.viewer
+// với isOwner=false và bị chặn ở đây. Đăng nhập Google ở giao diện chỉ là hồ
+// sơ hiển thị, không thay quyền này.
+function requireOwner(ctx: Ctx) {
+  if (ctx.viewer && !ctx.viewer.isOwner) {
+    throw new Error("Tiến độ học chỉ dành cho chủ web.");
+  }
+}
+
 async function touchActivity(ctx: Ctx, day: string, cards: number) {
   const db = ctx.db<typeof schema>();
   const existing = await db
@@ -195,6 +206,7 @@ export const Actions = {
     request: z.object({}),
     response: stateResponse,
     async handler(ctx) {
+      requireOwner(ctx);
       return loadState(ctx);
     },
   }),
@@ -210,6 +222,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const existing = await db
         .select()
@@ -249,10 +262,11 @@ export const Actions = {
       known: z.boolean(),
       grade: z.enum(["forgot", "hard", "good", "easy"]).optional(),
       day: daySchema,
-      dueDay: daySchema,
+      dueDay: daySchema.optional(),
     }),
     response: z.object({ ok: z.boolean(), box: z.number(), ease: z.number(), intervalDays: z.number(), dueDay: z.string() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const existing = await db
         .select()
@@ -321,6 +335,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean(), pinned: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const existing = await db
         .select()
@@ -360,11 +375,12 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       await db.insert(schema.attempts).values({
         kind: args.kind,
         label: args.label,
-        score: args.score,
+        score: Math.min(args.score, args.total),
         total: args.total,
       });
       await touchActivity(ctx, args.day, 0);
@@ -378,6 +394,7 @@ export const Actions = {
     request: z.object({ goal: z.number().int().min(1).max(200) }),
     response: z.object({ ok: z.boolean(), goal: z.number() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const existing = await db
         .select()
@@ -406,6 +423,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       await db.insert(schema.lectureNotes).values({
         lectureId: args.lectureId,
@@ -423,6 +441,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       await db.delete(schema.lectureNotes).where(eq(schema.lectureNotes.id, args.id));
       ctx.invalidateQueries();
@@ -445,6 +464,7 @@ export const Actions = {
       sample: z.string(),
     }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const result = await ctx.inference.complete(
         [
           `Câu tiếng Việt: "${args.vietnamese}"`,
@@ -495,6 +515,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       for (const lesson of args.lessons) {
         const existing = await db
@@ -562,23 +583,107 @@ export const Actions = {
       userAnswer: z.string().trim().max(600),
       explain: z.string().trim().max(600),
     }),
-    response: z.object({ ok: z.boolean() }),
+    response: z.object({ ok: z.boolean(), created: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const existing = await db.select().from(schema.mistakes);
+      // Không trùng thẻ: cùng nguồn + câu hỏi thì cập nhật thẻ cũ và mở lại để ôn.
       const dup = existing.find(
-        (m) => m.question === args.question && m.source === args.source && m.resolved === 0,
+        (m) => m.question === args.question && m.source === args.source,
       );
       if (dup) {
         await db
           .update(schema.mistakes)
-          .set({ userAnswer: args.userAnswer, createdAt: new Date() })
+          .set({
+            correctAnswer: args.correctAnswer,
+            userAnswer: args.userAnswer,
+            explain: args.explain,
+            resolved: 0,
+            createdAt: new Date(),
+          })
           .where(eq(schema.mistakes.id, dup.id));
-      } else {
-        await db.insert(schema.mistakes).values(args);
+        ctx.invalidateQueries();
+        return { ok: true, created: false };
+      }
+      await db.insert(schema.mistakes).values(args);
+      ctx.invalidateQueries();
+      return { ok: true, created: true };
+    },
+  }),
+
+  importAnkiCards: defineAction({
+    description:
+      "Nhập thẻ Anki đã xem trước và duyệt: ghim thêm từ vựng vào SRS (không ghi đè tiến độ) và thêm thẻ lỗi mới, bỏ qua thẻ trùng.",
+    request: z.object({
+      pinWordIds: z.array(z.string().trim().min(1).max(80)).max(2000),
+      mistakeCards: z
+        .array(
+          z.object({
+            source: z.string().trim().min(1).max(80),
+            question: z.string().trim().min(1).max(600),
+            correctAnswer: z.string().trim().min(1).max(600),
+            userAnswer: z.string().trim().max(600),
+            explain: z.string().trim().max(600),
+          }),
+        )
+        .max(500),
+    }),
+    response: z.object({
+      ok: z.boolean(),
+      pinned: z.number(),
+      alreadyPinned: z.number(),
+      createdMistakes: z.number(),
+      skippedMistakes: z.number(),
+    }),
+    async handler(ctx, args) {
+      requireOwner(ctx);
+      const db = ctx.db<typeof schema>();
+      const uniquePinIds = [...new Set(args.pinWordIds)];
+      const cardRows = await db.select().from(schema.flashcardState);
+      const cardById = new Map(cardRows.map((c) => [c.wordId, c]));
+      let pinned = 0;
+      let alreadyPinned = 0;
+      for (const wordId of uniquePinIds) {
+        const prev = cardById.get(wordId);
+        if (prev?.pinned === 1) {
+          alreadyPinned += 1;
+          continue;
+        }
+        if (prev) {
+          await db
+            .update(schema.flashcardState)
+            .set({ pinned: 1, updatedAt: new Date() })
+            .where(eq(schema.flashcardState.wordId, wordId));
+        } else {
+          await db.insert(schema.flashcardState).values({
+            wordId,
+            known: 0,
+            reviews: 0,
+            box: 0,
+            pinned: 1,
+            dueDay: null,
+            updatedAt: new Date(),
+          });
+        }
+        pinned += 1;
+      }
+      const mistakeRows = await db.select().from(schema.mistakes);
+      const existingKeys = new Set(mistakeRows.map((m) => `${m.source}\u0000${m.question}`));
+      let createdMistakes = 0;
+      let skippedMistakes = 0;
+      for (const card of args.mistakeCards) {
+        const key = `${card.source}\u0000${card.question}`;
+        if (existingKeys.has(key)) {
+          skippedMistakes += 1;
+          continue;
+        }
+        existingKeys.add(key);
+        await db.insert(schema.mistakes).values(card);
+        createdMistakes += 1;
       }
       ctx.invalidateQueries();
-      return { ok: true };
+      return { ok: true, pinned, alreadyPinned, createdMistakes, skippedMistakes };
     },
   }),
 
@@ -587,6 +692,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive(), resolved: z.boolean() }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       await db
         .update(schema.mistakes)
@@ -610,6 +716,7 @@ export const Actions = {
       corrected: z.string(),
     }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const result = await ctx.inference.complete(
         [
           `Đề bài viết: "${args.task}"`,
@@ -643,6 +750,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean(), id: z.number() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const inserted = await db.insert(schema.todos).values(args).returning({ id: schema.todos.id });
       ctx.invalidateQueries();
@@ -665,6 +773,7 @@ export const Actions = {
     }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       const { id, ...values } = args;
       await db.update(schema.todos).set(values).where(eq(schema.todos.id, id));
@@ -678,6 +787,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive(), done: z.boolean(), day: daySchema }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       await db
         .update(schema.todos)
@@ -694,6 +804,7 @@ export const Actions = {
     request: z.object({ id: z.number().int().positive() }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
+      requireOwner(ctx);
       const db = ctx.db<typeof schema>();
       await db.delete(schema.todos).where(eq(schema.todos.id, args.id));
       ctx.invalidateQueries();

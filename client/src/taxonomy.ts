@@ -86,14 +86,16 @@ const TOPIC_KEYWORDS: Record<string, string[]> = {
 };
 
 /** Gắn chủ đề theo từ khóa xuất hiện nhiều nhất trong văn bản. */
+const escapeRegExp = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const keywordRe = (kw: string) => new RegExp(`\\b${escapeRegExp(kw)}`, "i");
+
 export function classifyTopic(text: string): string {
-  const lower = ` ${text.toLowerCase()} `;
   let best = "Công việc & văn phòng";
   let bestScore = 0;
   for (const topic of TOEIC_TOPICS) {
     let score = 0;
     for (const kw of TOPIC_KEYWORDS[topic] ?? []) {
-      if (lower.includes(kw)) score += kw.includes(" ") ? 2 : 1;
+      if (keywordRe(kw).test(text)) score += kw.includes(" ") ? 2 : 1;
     }
     if (score > bestScore) {
       bestScore = score;
@@ -116,7 +118,7 @@ export function levelOfText(text: string): Cefr {
   const words = text.replace(/___/g, " ").split(/\s+/).filter(Boolean);
   const lower = text.toLowerCase();
   let score = words.length;
-  for (const m of COMPLEX_MARKERS) if (lower.includes(m)) score += 4;
+  for (const m of COMPLEX_MARKERS) if (keywordRe(m).test(lower)) score += 4;
   if (/\b(who|which|whose|that)\b/.test(lower)) score += 2;
   if (/\b(has|have|had) been\b|\bwill be\b|\bwas|were\b.+\bby\b/.test(lower)) score += 2;
   if (score <= 11) return "A2";
@@ -181,3 +183,52 @@ export const SRS_BOX_LABEL = [
   "Nhớ 14 ngày",
   "Nhớ dài hạn 30 ngày",
 ];
+
+/** Nguồn nhãn cấp: manual = lộ trình cố định, estimated = ước lượng từ văn bản, unknown = chưa đủ ngữ cảnh. */
+export type CefrSource = "manual" | "estimated" | "unknown";
+export interface QuestionLevelMeta {
+  level: Cefr | null;
+  source: CefrSource;
+  /** Nhãn hiển thị: "B1 · Trung cấp", "≈ B1 · Trung cấp" hoặc "Chưa phân cấp". */
+  label: string;
+}
+
+/** Ước lượng cấp từ toàn văn (passage/transcript/câu/đáp án), chuẩn hóa theo độ dài câu trung bình. */
+function estimateLevelFromFullText(text: string): Cefr {
+  const clean = text.replace(/___/g, " ").replace(/\s+/g, " ").trim();
+  const sentences = clean.split(/[.!?]+/).map((s) => s.trim()).filter(Boolean);
+  const words = clean.split(/\s+/).filter(Boolean);
+  const avgSentence = words.length / Math.max(1, sentences.length);
+  const lower = clean.toLowerCase();
+  let score = avgSentence;
+  for (const m of COMPLEX_MARKERS) if (keywordRe(m).test(lower)) score += 1.5;
+  if (/\b(who|which|whose|that)\b/.test(lower)) score += 1;
+  if (/\b(has|have|had) been\b|\bwill be\b|\b(was|were)\b.+\bby\b/.test(lower)) score += 1;
+  if (score <= 11) return "A2";
+  if (score <= 20) return "B1";
+  return "B2";
+}
+
+export function getQuestionLevelMeta(input: {
+  partNum?: number;
+  passage?: string;
+  transcript?: string;
+  question?: string;
+  options?: string[];
+  manualLevel?: Cefr;
+}): QuestionLevelMeta {
+  if (input.manualLevel) {
+    return { level: input.manualLevel, source: "manual", label: CEFR_LABEL[input.manualLevel] };
+  }
+  const context = `${input.passage ?? ""} ${input.transcript ?? ""}`.trim();
+  // Part 1-2 không có transcript/passage trong lúc làm bài: không bịa nhãn cấp.
+  if ((input.partNum === 1 || input.partNum === 2) && !context) {
+    return { level: null, source: "unknown", label: "Chưa phân cấp" };
+  }
+  const fullText = `${context} ${input.question ?? ""} ${(input.options ?? []).join(" ")}`.trim();
+  if (fullText.split(/\s+/).filter(Boolean).length < 4) {
+    return { level: null, source: "unknown", label: "Chưa phân cấp" };
+  }
+  const level = estimateLevelFromFullText(fullText);
+  return { level, source: "estimated", label: `≈ ${CEFR_LABEL[level]}` };
+}

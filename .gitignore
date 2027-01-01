@@ -24,3 +24,5 @@ bun.lock
 client/.tsbuildinfo*
 server/.tsbuildinfo*
 client/src/assets/media-generation-*.json
+
+dist-pages/
