@@ -25,15 +25,14 @@
   --surface-alt: #eef6ff;
   --text: #1d2f55;
   --dim: #475e87;
-  --sidebar: #ffffff;
+  --sidebar: #fdfefe;
   --accent-edge: #1746b8;
   --border: #c9dcf5;
   --paper-line: rgba(84,150,230,0.10);
-  /* Caro xanh da trời thấy rõ ở sidebar/thẻ phụ, đủ nhạt để chữ vẫn nét. */
-  --caro-a: rgba(56,150,230,0.13);
-  --caro-b: rgba(56,150,230,0.10);
-  --caro-side-a: rgba(56,150,230,0.17);
-  --caro-side-b: rgba(56,150,230,0.14);
+  --caro-a: rgba(84,150,230,0.05);
+  --caro-b: rgba(167,139,250,0.04);
+  --caro-side-a: rgba(84,150,230,0.018);
+  --caro-side-b: rgba(167,139,250,0.014);
   --tape: rgba(255,220,120,0.65);
   --coral: #f45b4f;
   --teal: #15946b;
@@ -72,10 +71,10 @@
     --accent-edge: #9dbdff;
     --border: #465a7d;
     --paper-line: rgba(141, 177, 236, 0.12);
-    --caro-a: rgba(125,190,245,0.10);
-    --caro-b: rgba(125,190,245,0.08);
-    --caro-side-a: rgba(125,190,245,0.13);
-    --caro-side-b: rgba(125,190,245,0.10);
+    --caro-a: rgba(141,177,236,0.06);
+    --caro-b: rgba(167,139,250,0.045);
+    --caro-side-a: rgba(141,177,236,0.045);
+    --caro-side-b: rgba(167,139,250,0.035);
     --tape: rgba(255, 198, 92, 0.35);
     --coral: #ff8a66;
     --teal: #9dbdff;
@@ -252,7 +251,7 @@ svg.lucide { stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 .washi-left::before { left: 54px; }
 
-/* Giấy trắng sáng: trang chính kẻ ngang như vở, sidebar/thẻ phụ caro xanh da trời thấy rõ. */
+/* Giấy trắng sáng: trang chính kẻ ngang như vở, sidebar/thẻ phụ caro xanh nhạt. */
 .paper-card-alt, .gingham-card {
   background-image:
     repeating-linear-gradient(0deg, var(--caro-a) 0 14px, transparent 14px 28px),
